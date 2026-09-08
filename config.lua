@@ -212,6 +212,7 @@ config.font = wezterm.font_with_fallback({
   { family = "Font Awesome 6 Free", scale = 0.75 },
 })
 config.font_size = 14
+config.adjust_window_size_when_changing_font_size = false
 config.enable_tab_bar = true
 config.hide_tab_bar_if_only_one_tab = true
 config.enable_wayland = true
