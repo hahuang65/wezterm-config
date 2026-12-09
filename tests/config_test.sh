@@ -11,6 +11,12 @@ if ! grep -Fq 'config.adjust_window_size_when_changing_font_size = false' "$CONF
   exit 1
 fi
 
+if command -v lua >/dev/null 2>&1; then
+  lua "$REPOSITORY_DIR/tests/fullscreen_scroll_test.lua" "$CONFIG_FILE"
+else
+  printf 'SKIP: lua is unavailable; fullscreen scroll routing was not tested.\n'
+fi
+
 if [[ -x "$WEZTERM_BIN" ]] || command -v "$WEZTERM_BIN" >/dev/null 2>&1; then
   "$WEZTERM_BIN" --config-file "$CONFIG_FILE" show-keys >/dev/null
 else

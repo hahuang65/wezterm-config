@@ -164,8 +164,7 @@ end
 -- Ctrl-Shift-E to open scrollback in nvim
 -- Ctrl-Shift-F to search scrollback
 -- Ctrl-Shift-H to search for git hashes (implemented below)
--- Ctrl-Shift-U to scroll back 1 page (implemented in keybinds)
--- Ctrl-Shift-D to scroll forward 1 page (implemented in keybinds)
+-- Ctrl-Shift-U/D to scroll back/forward half a page or send the shortcut on the alternate screen
 -- Ctrl-N/Ctrl-P to cycle thru search results
 -- Ctrl-Shift-O to open URLs (browser) or filepaths (prompted command)
 -- Ctrl-Shift-Space to open Quick Select https://wezfurlong.org/wezterm/quickselect.html
@@ -196,6 +195,15 @@ end)
 -- It should be fixed now, but if it ever doesn't work, then
 -- `use_dead_keys = true` should fix it.
 local config = wezterm.config_builder()
+
+local function scroll_or_send_key(key, pages)
+  local scroll = wezterm.action.ScrollByPage(pages)
+  -- Send CSI u so alternate-screen apps can distinguish Ctrl+Shift+U/D from Ctrl+U/D.
+  local send = wezterm.action.SendString(string.format("\027[%d;6u", key:lower():byte()))
+  return wezterm.action_callback(function(window, pane)
+    window:perform_action(pane:is_alt_screen_active() and send or scroll, pane)
+  end)
+end
 
 config.default_cursor_style = "BlinkingBlock"
 config.hide_mouse_cursor_when_typing = false
@@ -232,9 +240,8 @@ config.keys = {
   { key = "E", mods = "SHIFT|CTRL", action = wezterm.action({ EmitEvent = "trigger-nvim-with-scrollback" }) },
   -- search for things that look like git hashes
   { key = "H", mods = "SHIFT|CTRL", action = wezterm.action({ Search = { Regex = "[a-f0-9]{6,}" } }) },
-  -- Scroll the scrollback
-  { key = "D", mods = "SHIFT|CTRL", action = wezterm.action({ ScrollByPage = 0.5 }) },
-  { key = "U", mods = "SHIFT|CTRL", action = wezterm.action({ ScrollByPage = -0.5 }) },
+  { key = "D", mods = "SHIFT|CTRL", action = scroll_or_send_key("D", 0.5) },
+  { key = "U", mods = "SHIFT|CTRL", action = scroll_or_send_key("U", -0.5) },
   -- Open URLs in browser, filepaths with user-specified command
   {
     key = "O",
