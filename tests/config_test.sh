@@ -11,10 +11,14 @@ if ! grep -Fq 'config.adjust_window_size_when_changing_font_size = false' "$CONF
   exit 1
 fi
 
+bash "$REPOSITORY_DIR/tests/bernstein_test.sh"
+
 if command -v lua >/dev/null 2>&1; then
   lua "$REPOSITORY_DIR/tests/fullscreen_scroll_test.lua" "$CONFIG_FILE"
+elif command -v luajit >/dev/null 2>&1; then
+  luajit "$REPOSITORY_DIR/tests/fullscreen_scroll_test.lua" "$CONFIG_FILE"
 else
-  printf 'SKIP: lua is unavailable; fullscreen scroll routing was not tested.\n'
+  printf 'SKIP: no Lua interpreter; scroll and workspace routing were not tested.\n'
 fi
 
 if [[ -x "$WEZTERM_BIN" ]] || command -v "$WEZTERM_BIN" >/dev/null 2>&1; then

@@ -4,6 +4,7 @@ mkdir -p "${HOME}/.config/wezterm"
 mkdir -p "${HOME}/.config/wezterm/colors"
 
 ln -sf "${PWD}/config.lua" "${HOME}/.config/wezterm/wezterm.lua"
+ln -sf "${PWD}/shell/bernstein.sh" "${HOME}/.config/wezterm/bernstein.sh"
 
 for color in colors/*.toml
 do

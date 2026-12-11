@@ -196,6 +196,17 @@ end)
 -- `use_dead_keys = true` should fix it.
 local config = wezterm.config_builder()
 
+-- Terminal output may request focus, but cannot launch a program or supply a path.
+wezterm.on("user-var-changed", function(_, _, name, value)
+  if name ~= "bernstein_focus" or value ~= "1" then return end
+  for _, workspace in ipairs(wezterm.mux.get_workspace_names()) do
+    if workspace == "Bernstein" then
+      wezterm.mux.set_active_workspace(workspace)
+      return
+    end
+  end
+end)
+
 local function scroll_or_send_key(key, pages)
   local scroll = wezterm.action.ScrollByPage(pages)
   -- Send CSI u so alternate-screen apps can distinguish Ctrl+Shift+U/D from Ctrl+U/D.

@@ -1,4 +1,6 @@
 local function noop() end
+local handlers, workspaces = {}, {}
+local active_workspace
 
 package.preload.wezterm = function()
   return {
@@ -10,7 +12,11 @@ package.preload.wezterm = function()
     config_builder = function() return {} end,
     default_hyperlink_rules = function() return {} end,
     font_with_fallback = noop,
-    on = noop,
+    on = function(name, handler) handlers[name] = handler end,
+    mux = {
+      get_workspace_names = function() return workspaces end,
+      set_active_workspace = function(name) active_workspace = name end,
+    },
   }
 end
 
@@ -19,6 +25,16 @@ package.preload["local"] = function()
 end
 
 local config = dofile(arg[1])
+local focus = assert(handlers["user-var-changed"], "bernstein needs a GUI workspace switch handler")
+focus(nil, nil, "bernstein_focus", "1")
+assert(active_workspace == nil, "the focus request must not create a workspace")
+workspaces = { "default", "Bernstein" }
+focus(nil, nil, "other", "1")
+focus(nil, nil, "bernstein_focus", "other")
+assert(active_workspace == nil, "ignore unrelated terminal output")
+focus(nil, nil, "bernstein_focus", "1")
+assert(active_workspace == "Bernstein", "switch to the workspace created by the shell command")
+
 local escape = string.char(27)
 
 for _, example in ipairs({
