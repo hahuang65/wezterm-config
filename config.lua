@@ -196,9 +196,16 @@ end)
 -- `use_dead_keys = true` should fix it.
 local config = wezterm.config_builder()
 
--- Terminal output may request focus, but cannot launch a program or supply a path.
+-- Both clients use the standard local socket. Only an explicit connection can start the server.
+if wezterm.gui then
+  config.unix_domains = {
+    { name = "unix" },
+    { name = "bernstein-client", no_serve_automatically = true },
+  }
+end
 wezterm.on("user-var-changed", function(_, _, name, value)
   if name ~= "bernstein_focus" or value ~= "1" then return end
+  wezterm.mux.get_domain("bernstein-client"):attach()
   for _, workspace in ipairs(wezterm.mux.get_workspace_names()) do
     if workspace == "Bernstein" then
       wezterm.mux.set_active_workspace(workspace)

@@ -2,13 +2,18 @@
 # Exercise the shell entry point without touching a running terminal.
 set -eu
 . "$(dirname "$0")/../shell/bernstein.sh"
-export WEZTERM_PANE=1
+export WEZTERM_PANE=1 WEZTERM_UNIX_SOCKET=/test/gui.sock
 calls=$(mktemp)
 trap 'rm -f "$calls"' EXIT
 listing='[{"workspace":"default","pane_id":1}]'
 wezterm() {
-  [[ $1 == cli && $2 == --no-auto-start ]] || return 1
-  shift 2
+  # The new GUI has no Bernstein panes. Only the server can see the previous session.
+  if [[ -n ${WEZTERM_UNIX_SOCKET:-} ]]; then
+    echo 'Bernstein must query the server, not the current GUI' >&2
+    return 1
+  fi
+  [[ $1 == --skip-config && $2 == cli && $3 == --prefer-mux ]] || return 1
+  shift 3
   printf '%s\n' "$*" >> "$calls"
   case $1 in
     list) printf '%s\n' "$listing" ;;
