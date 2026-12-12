@@ -1,28 +1,17 @@
 #!/usr/bin/env bash
-# Exercise the shell entry point without touching a running terminal.
+# Invoke the built executable from a fresh shell without touching a running terminal.
 set -eu
-. "$(dirname "$0")/../shell/bernstein.sh"
+bin_dir=$(dirname "$1")
+fixtures=$(cd "$(dirname "$0")/fixtures" && pwd)
+export PATH="$fixtures:$bin_dir:$PATH"
+[[ $(type -P wezterm) == "$fixtures/wezterm" ]] || { echo 'Missing fake wezterm' >&2; exit 1; }
+[[ $(type -P bernstein) == "$1" ]] || { echo "Expected executable: $1" >&2; exit 1; }
 export WEZTERM_PANE=1 WEZTERM_UNIX_SOCKET=/test/gui.sock
 calls=$(mktemp)
 trap 'rm -f "$calls"' EXIT
-listing='[{"workspace":"default","pane_id":1}]'
-wezterm() {
-  # The new GUI has no Bernstein panes. Only the server can see the previous session.
-  if [[ -n ${WEZTERM_UNIX_SOCKET:-} ]]; then
-    echo 'Bernstein must query the server, not the current GUI' >&2
-    return 1
-  fi
-  [[ $1 == --skip-config && $2 == cli && $3 == --prefer-mux ]] || return 1
-  shift 3
-  printf '%s\n' "$*" >> "$calls"
-  case $1 in
-    list) printf '%s\n' "$listing" ;;
-    spawn) printf '7\n' ;;
-    split-pane) printf '8\n' ;;
-  esac
-}
+export calls listing='[{"workspace":"default","pane_id":1}]'
 
-output=$(bernstein)
+output=$(sh -c 'exec bernstein')
 grep -Fxq "spawn --new-window --workspace Bernstein --cwd $HOME -- pi --name Bernstein" "$calls"
 grep -Fxq "split-pane --pane-id 7 --right --percent 50 --cwd $HOME" "$calls"
 grep -Fxq 'activate-pane --pane-id 7' "$calls"
@@ -31,6 +20,7 @@ grep -Fxq 'activate-pane --pane-id 7' "$calls"
 # Keep the original coordinator even if the shell was focused most recently.
 : > "$calls"
 listing='[{"workspace":"Bernstein","pane_id":8},{"workspace":"Bernstein","pane_id":7}]'
-[[ $(bernstein) == "$output" ]]
+output_again=$(sh -c 'exec bernstein')
+[[ $output_again == "$output" ]]
 grep -Fxq 'activate-pane --pane-id 7' "$calls"
 ! grep -Eq '^(spawn|split-pane) ' "$calls" || exit 1

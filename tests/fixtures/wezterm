@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+if [ -n "${WEZTERM_UNIX_SOCKET:-}" ]; then
+  echo 'Bernstein must query the server, not the current GUI' >&2
+  exit 1
+fi
+[ "$1" = --skip-config ] && [ "$2" = cli ] && [ "$3" = --prefer-mux ] || exit 1
+shift 3
+printf '%s\n' "$*" >> "$calls"
+case $1 in
+  list) printf '%s\n' "$listing" ;;
+  spawn) printf '7\n' ;;
+  split-pane) printf '8\n' ;;
+  activate-pane) ;;
+  *) exit 1 ;;
+esac
