@@ -13,6 +13,8 @@ import tempfile
 import time
 import unittest
 
+from assignment_case import check_assignment, check_assignment_after_left_split, check_queued_follow_ups
+from assignment_interrupt import check_interrupted_assignment
 from build_binary import build_binary
 from checkout_view import checkout_roles, pane_summary, proportions_ready
 from coordinator_marker import MARKER_COMMAND, marker_input_visible
@@ -278,6 +280,39 @@ class ReconnectTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, 'bernstein open exited with status 1'):
             self.open_checkout(primary)
         self.assertFalse(self.server_socket.exists())
+
+    def test_human_follow_up_batched_before_assignment(self):
+        check_queued_follow_ups(self, 'all')
+
+    def test_human_follow_up_answered_before_assignment(self):
+        check_queued_follow_ups(self, 'one-at-a-time')
+
+    def test_human_follow_up_batched_after_assignment(self):
+        check_queued_follow_ups(self, 'all', assignment_first=True)
+
+    def test_assignment_answer_preserved_before_separate_human_follow_up(self):
+        check_queued_follow_ups(self, 'one-at-a-time', assignment_first=True)
+
+    def test_assignment_roundtrip(self):
+        check_assignment(self)
+
+    def test_assignment_with_scratch_shell(self):
+        check_assignment(self, scratch_shell=True)
+
+    def test_assignment_after_left_split(self):
+        check_assignment_after_left_split(self)
+
+    def test_assignment_with_shell_at_same_root(self):
+        check_assignment(self, duplicate_shell=True)
+
+    def test_assignment_while_worker_is_busy(self):
+        check_assignment(self, busy=True)
+
+    def test_interrupt_does_not_release_outstanding_assignment(self):
+        check_interrupted_assignment(self)
+
+    def test_choose_checkout_before_assignment(self):
+        check_assignment(self, ambiguous=True)
 
     def test_project_checkouts(self):
         primary = self.primary_checkout()

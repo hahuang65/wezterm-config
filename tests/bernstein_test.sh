@@ -8,11 +8,15 @@ export PATH="$fixtures:$bin_dir:$PATH"
 [[ $(type -P bernstein) == "$1" ]] || { echo "Expected executable: $1" >&2; exit 1; }
 export WEZTERM_PANE=1 WEZTERM_UNIX_SOCKET=/test/gui.sock
 calls=$(mktemp)
-trap 'rm -f "$calls"' EXIT
+fixture_home=$(mktemp -d)
+export HOME=$fixture_home
+trap 'rm -rf "$fixture_home"; rm -f "$calls"' EXIT
 export calls listing='[{"workspace":"default","pane_id":1}]'
 
 output=$(sh -c 'exec bernstein')
-grep -Fxq "spawn --new-window --workspace Bernstein --cwd $HOME -- pi --name Bernstein" "$calls"
+coordinator=("$HOME"/.cache/bernstein/*/coordinator.ts)
+[[ -f ${coordinator[0]} ]]
+grep -Fxq "spawn --new-window --workspace Bernstein --cwd $HOME -- pi --name Bernstein -e ${coordinator[0]}" "$calls"
 grep -Fxq "split-pane --pane-id 7 --right --percent 50 --cwd $HOME" "$calls"
 grep -Fxq 'activate-pane --pane-id 7' "$calls"
 [[ $output == $'\033]1337;SetUserVar=bernstein_focus=MQ==\a' ]]
@@ -27,7 +31,7 @@ grep -Fxq 'activate-pane --pane-id 7' "$calls"
 
 # Open the checkout resolved by WT, not the directory of the invoking shell.
 checkout=$(cd "$(mktemp -d "${TMPDIR:-/tmp}"'/checkout-"%20.XXXXXXXX')" && pwd -P)
-trap 'rm -f "$calls"; rmdir "$checkout"' EXIT
+trap 'rm -rf "$fixture_home"; rm -f "$calls"; rmdir "$checkout"' EXIT
 export checkout fixture_project=example branch=main
 listing='[]'
 : > "$calls"
@@ -39,7 +43,9 @@ fi
 : > "$calls"
 focus=$(bernstein open "$checkout")
 grep -Fxq -- '--skip-config cli --no-auto-start list --format json' "$calls"
-grep -Fxq "spawn --new-window --workspace example --cwd $checkout -- pi" "$calls"
+worker=("$HOME"/.cache/bernstein/*/worker.ts)
+[[ -f ${worker[0]} ]]
+grep -Fxq "spawn --new-window --workspace example --cwd $checkout -- pi -e ${worker[0]}" "$calls"
 grep -Fxq "split-pane --pane-id 7 --right --percent 50 --cwd $checkout" "$calls"
 grep -Fxq "split-pane --pane-id 8 --bottom --percent 75 --cwd $checkout -- nvim" "$calls"
 grep -Fxq 'set-tab-title --pane-id 7 -- main' "$calls"
@@ -51,7 +57,7 @@ export branch=hh/feature
 listing='[{"workspace":"example","pane_id":4,"window_id":11,"tab_title":"main","cwd":"file:///somewhere/else","left_col":0}]'
 : > "$calls"
 bernstein open "$checkout" >/dev/null
-grep -Fxq "spawn --window-id 11 --cwd $checkout -- pi" "$calls"
+grep -Fxq "spawn --window-id 11 --cwd $checkout -- pi -e ${worker[0]}" "$calls"
 grep -Fxq 'set-tab-title --pane-id 7 -- feature' "$calls"
 
 file_url() {
@@ -67,7 +73,7 @@ grep -Fxq 'activate-pane --pane-id 14' "$calls"
 
 # The shell reports a symlink to the checkout while WT reports its physical path.
 alias_dir=$(mktemp -d "${TMPDIR:-/tmp}/alias-%20.XXXXXXXX")
-trap 'rm -f "$calls" "$alias_dir/worktree"; rmdir "$alias_dir" "$checkout"' EXIT
+trap 'rm -rf "$fixture_home"; rm -f "$calls" "$alias_dir/worktree"; rmdir "$alias_dir" "$checkout"' EXIT
 ln -s "$checkout" "$alias_dir/worktree"
 listing="[{\"workspace\":\"example\",\"pane_id\":19,\"window_id\":11,\"cwd\":\"$(file_url "$alias_dir/worktree")\",\"left_col\":0}]"
 : > "$calls"

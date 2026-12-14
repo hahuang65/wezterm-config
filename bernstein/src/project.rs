@@ -2,6 +2,7 @@ use super::{mux, output};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use percent_encoding::percent_decode_str;
 use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -25,14 +26,18 @@ struct Inventory {
     worktrees: Vec<Checkout>,
 }
 
-fn resolve(directory: &Path) -> Result<(Project, Checkout)> {
-    let directory = directory.canonicalize()?;
+fn wt_inventory(directory: &Path) -> Result<Inventory> {
     let listing = output(
         Command::new("wt")
-            .current_dir(&directory)
+            .current_dir(directory)
             .args(["list", "--all", "--json"]),
     )?;
-    let inventory: Inventory = serde_json::from_slice(&listing)?;
+    Ok(serde_json::from_slice(&listing)?)
+}
+
+fn resolve(directory: &Path) -> Result<(Project, Checkout)> {
+    let directory = directory.canonicalize()?;
+    let inventory = wt_inventory(&directory)?;
     let checkout = inventory
         .worktrees
         .into_iter()
@@ -56,17 +61,20 @@ struct ProjectPane {
 }
 
 impl ProjectPane {
-    fn is_checkout_at(&self, path: &Path) -> bool {
-        // The right shell/editor can change directories independently. Use only the left pane.
+    fn directory(&self) -> Option<PathBuf> {
         let file_path = self
             .cwd
             .as_deref()
             .and_then(|s| s.strip_prefix("file://"))
-            .and_then(|s| s.find('/').map(|index| &s[index..]));
+            .and_then(|s| s.find('/').map(|index| &s[index..]))?;
+        let bytes = percent_decode_str(file_path).collect::<Vec<_>>();
+        Some(PathBuf::from(std::ffi::OsStr::from_bytes(&bytes)))
+    }
+
+    fn is_checkout_at(&self, path: &Path) -> bool {
+        // The right shell/editor can change directories independently. Use only the left pane.
         self.left_col == 0
-            && file_path.is_some_and(|s| {
-                let bytes = percent_decode_str(s).collect::<Vec<_>>();
-                let cwd = Path::new(std::ffi::OsStr::from_bytes(&bytes));
+            && self.directory().is_some_and(|cwd| {
                 cwd == path || cwd.canonicalize().is_ok_and(|physical| physical == path)
             })
     }
@@ -80,7 +88,13 @@ fn create(project: &Project, checkout: &Checkout, window: Option<u64>) -> Result
     } else {
         spawn.args(["--new-window", "--workspace", &project.name]);
     }
-    let pi = pane_id(spawn.arg("--cwd").arg(&checkout.path).args(["--", "pi"]))?;
+    let pi = pane_id(
+        spawn
+            .arg("--cwd")
+            .arg(&checkout.path)
+            .args(["--", "pi", "-e"])
+            .arg(super::pi::worker()?),
+    )?;
     if window.is_some() {
         // An attached GUI first sizes the new tab as a single pane. Let it select
         // that pane before asking the server to divide its width.
@@ -200,6 +214,79 @@ fn invoking_gui() -> Result<Option<PathBuf>> {
     Ok(client
         .map(|c| socket.with_file_name(format!("gui-sock-{}", c.pid)))
         .filter(|p| p.exists()))
+}
+
+fn has_checkout_metadata(dir: &Path) -> Result<bool> {
+    if !dir.join(".git").try_exists()? {
+        return Ok(false);
+    }
+    // Git validates both a metadata directory and a worktree's pointer to one.
+    let result = Command::new("git")
+        .current_dir(dir)
+        .args(["rev-parse", "--resolve-git-dir", ".git"])
+        .output()?;
+    Ok(result.status.success())
+}
+
+fn retain_project_checkouts(
+    project: &str,
+    candidates: &mut BTreeMap<PathBuf, Vec<u64>>,
+) -> Result<()> {
+    let mut verified = BTreeSet::new();
+    for dir in candidates.keys() {
+        if verified.contains(dir) || !has_checkout_metadata(dir)? {
+            continue;
+        }
+        let inventory = wt_inventory(dir)?;
+        if inventory.project.name == project {
+            verified.extend(
+                inventory
+                    .worktrees
+                    .into_iter()
+                    .filter_map(|w| w.path.canonicalize().ok()),
+            );
+        }
+    }
+    candidates.retain(|dir, _| verified.contains(dir));
+    Ok(())
+}
+
+fn worker_listening(mux_socket: Option<&Path>, pane: u64) -> bool {
+    // The coordinator inherits its mux socket. Worker listeners are siblings (see pi/socket.ts).
+    mux_socket.is_some_and(|socket| {
+        let worker = socket.with_file_name(format!("bs-{pane}.sock"));
+        std::os::unix::net::UnixStream::connect(worker).is_ok()
+    })
+}
+
+// Read-only lookup for the coordinator tool. Never use GUI pane IDs to address a worker.
+pub(super) fn targets(project: &str) -> Result<()> {
+    let mut roots = BTreeMap::new();
+    let mux_socket = std::env::var_os("WEZTERM_UNIX_SOCKET").map(PathBuf::from);
+    let mut collect = |panes: Vec<ProjectPane>, server: bool| {
+        for pane in panes.into_iter().filter(|p| p.workspace == project) {
+            // Keep shell-only checkout tabs discoverable by their left pane. Other panes
+            // qualify only with a live worker, not just a shell that changed directory.
+            if pane.left_col != 0
+                && !(server && worker_listening(mux_socket.as_deref(), pane.pane_id))
+            {
+                continue;
+            }
+            if let Some(root) = pane.directory().and_then(|p| p.canonicalize().ok()) {
+                let candidates = roots.entry(root).or_insert_with(Vec::new);
+                if server {
+                    candidates.push(pane.pane_id);
+                }
+            }
+        }
+    };
+    if let Some(socket) = invoking_gui()? {
+        collect(inventory(gui(&socket))?, false);
+    }
+    collect(inventory(mux())?, true);
+    retain_project_checkouts(project, &mut roots)?;
+    println!("{}", serde_json::to_string(&roots)?);
+    Ok(())
 }
 
 fn request_workspace(signal: &str, project: &Project) {

@@ -1,3 +1,4 @@
+mod pi;
 mod project;
 
 use serde::Deserialize;
@@ -39,7 +40,8 @@ fn create_workspace() -> Result<u64, Box<dyn std::error::Error>> {
         mux()
             .args(["spawn", "--new-window", "--workspace", WORKSPACE, "--cwd"])
             .arg(&home)
-            .args(["--", "pi", "--name", WORKSPACE]),
+            .args(["--", "pi", "--name", WORKSPACE, "-e"])
+            .arg(pi::coordinator()?),
     )?;
     let pane_id = std::str::from_utf8(&spawned)?.trim().parse::<u64>()?;
     output(
@@ -84,6 +86,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     match args.as_slice() {
         [] => coordinator(),
         [cmd, directory] if cmd == "open" => project::open(directory.as_ref()),
+        [cmd, project] if cmd == "targets" => {
+            project::targets(project.to_str().ok_or("invalid project name")?)
+        }
         _ => Err(USAGE.into()),
     }
 }

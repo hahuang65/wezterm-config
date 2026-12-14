@@ -53,6 +53,22 @@ WezTerm controls the sizes after that.
 If the project workspace already has a tab with a leftmost pane at the checkout root, `open` focuses it and preserves its title, layout, and running programs.
 Bernstein checks the invoking GUI as well as the mux server, so a GUI-local shell tab stays local and shell-only.
 
+#### Ask a checkout Pi to do work
+
+Open a checkout with `bernstein open <directory>`, return to Bernstein, and ask **“Have the `wezterm` checkout tell me which branch it’s on.”**
+Use your WT project name in place of `wezterm`.
+If several checkouts are open for that project, choose a path in the coordinator before it sends anything.
+A busy Pi finishes its current work before taking the labeled assignment as a follow-up.
+Bernstein waits for that assignment’s ordinary reply and shows it with the checkout label without switching tabs.
+
+The coordinator and worker must have been started by an assignment-capable Bernstein build.
+It loads its bundled Pi extensions only in the panes it creates, not in your global Pi configuration.
+It does not retrofit existing Pi processes, start a replacement worker, or type commands into a shell-only tab.
+The worker keeps its existing conversation and tools.
+Assignments use a private local socket, with one outstanding request and no persisted job queue.
+Press Escape to stop waiting in the coordinator.
+This does not recall a sent assignment or free its slot: Bernstein refuses another assignment until the worker settles or its session ends.
+
 To check reconnect on macOS:
 
 1. Run `bernstein`, then run `echo $$` in its right-hand shell and note the shell process ID.
@@ -81,6 +97,10 @@ It opens a primary checkout and a linked worktree, verifies both layouts and wor
 It checks normal startup, the initial Pi/shell split, return to the existing tab, and the same Pi and shell processes after GUI quit and reconnect.
 It checks that a command result in the coordinator’s conversation is visible in the left pane both before quit and after reconnect.
 It also runs `bernstein` through Pi’s shell tool without a model call and checks the captured-output focus limitation.
+The assignment tests use real interactive Pi sessions and a scripted model on loopback, without provider credentials.
+The interrupt test uses two checkout workers to verify that stopping the coordinator’s wait does not let the second worker start early.
+The worker runs `git branch --show-current` in its checkout.
+The suite checks idle delivery, a follow-up during a human turn, and explicit selection between two open checkouts.
 It does not install the executable or change the installed WezTerm configuration.
 
 For each new slice, turn the user-facing manual check into an automated regression test.
