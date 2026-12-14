@@ -1,5 +1,6 @@
 """Build the launcher and exercise it in a disposable macOS desktop session."""
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,9 @@ import time
 import unittest
 
 from build_binary import build_binary
+from checkout_view import checkout_roles, pane_summary, proportions_ready
+from coordinator_marker import MARKER_COMMAND, marker_input_visible
+from observations import ReadinessTimeout, require_frontmost, wait_for
 
 
 FIXTURES = Path(__file__).resolve().parent
@@ -39,20 +43,6 @@ class SearchPathTest(unittest.TestCase):
                            check=True, stdout=subprocess.DEVNULL)
 
 
-def wait_for(description, probe, seconds=25):
-    deadline = time.monotonic() + seconds
-    last = None
-    while time.monotonic() < deadline:
-        try:
-            last = probe()
-            if last:
-                return last
-        except subprocess.CalledProcessError as error:
-            last = error.stderr
-        time.sleep(0.1)
-    raise AssertionError(f'Timed out: {description} (last result: {last!r})')
-
-
 class ReconnectTest(unittest.TestCase):
     def setUp(self):
         self.assertEqual(sys.platform, 'darwin', 'run this GUI acceptance test on macOS')
@@ -74,6 +64,7 @@ class ReconnectTest(unittest.TestCase):
             'BERNSTEIN_TEST_DIR': str(self.root),
         }
         Path(self.env['XDG_RUNTIME_DIR']).mkdir(mode=0o700)
+        self.last_gui = {}
         self.addCleanup(self.stop_test_server)
 
     def stop_test_server(self):
@@ -116,7 +107,10 @@ class ReconnectTest(unittest.TestCase):
                               check=True, capture_output=True, text=True, timeout=5).stdout
 
     def list_panes(self, server=False):
-        return json.loads(self.cli('list', '--format', 'json', server=server))
+        panes = json.loads(self.cli('list', '--format', 'json', server=server))
+        if not server:
+            self.last_gui['panes'] = pane_summary(panes)
+        return panes
 
     def wait_workspace(self, name):
         def active():
@@ -147,15 +141,7 @@ class ReconnectTest(unittest.TestCase):
                              f'pane widths {left_cols} and {right_cols} differ by more than 5% of their total')
         result = []
         for pane, program in ((left, 'pi'), (right, 'bash')):
-            def find_process():
-                processes = subprocess.check_output([
-                    'ps', '-t', Path(pane['tty_name']).name, '-o', 'pid=,comm='], text=True)
-                for line in processes.splitlines():
-                    pid, command = line.strip().split(maxsplit=1)
-                    if Path(command).name.lstrip('-') == program:
-                        return int(pid)
-                return None
-            pid = wait_for(f'live {program} in {pane["tty_name"]}', find_process)
+            pid = self.process_id(pane, program)
             result.append((pane['tab_id'], pane['pane_id'], pid))
         return result
 
@@ -169,17 +155,202 @@ class ReconnectTest(unittest.TestCase):
         wait_for('conversation marker visible in the coordinator pane', lambda:
                  'bernstein-reconnected' in self.cli('get-text', '--pane-id', str(left['pane_id'])))
 
+    @staticmethod
+    def process_id(pane, program):
+        def find_process():
+            processes = subprocess.check_output([
+                'ps', '-t', Path(pane['tty_name']).name, '-o', 'pid=,comm='], text=True)
+            for line in processes.splitlines():
+                pid, command = line.strip().split(maxsplit=1)
+                if Path(command).name.lstrip('-') == program:
+                    return int(pid)
+        return wait_for(f'live {program} in {pane["tty_name"]}', find_process)
+
+    def gui_client(self):
+        clients = json.loads(self.cli('list-clients', '--format', 'json'))
+        client = next((c for c in clients if c['pid'] == self.app.pid), {})
+        self.last_gui['client'] = (client.get('workspace'), client.get('focused_pane_id'))
+        return client
+
+    @contextmanager
+    def checkout_step(self, description):
+        try:
+            yield
+        except (AssertionError, subprocess.SubprocessError) as error:
+            # Inspect the independent server endpoint without retrying the failed GUI request.
+            try:
+                server = pane_summary(self.list_panes(server=True)) if self.server_socket.is_socket() else 'no socket'
+            except Exception as probe_error:
+                # Diagnostics must not replace the original observation failure.
+                server = str(probe_error)
+            failure = ReadinessTimeout if isinstance(error, ReadinessTimeout) else self.failureException
+            raise failure(f'{description}: {error}\nLast GUI observation: {self.last_gui}\nServer snapshot: {server}') from error
+
+    def select_invoking_shell(self, pane_id):
+        require_frontmost(self.app.pid)
+        self.cli('activate-pane', '--pane-id', str(pane_id))
+
+        def selected():
+            focused = self.gui_client().get('focused_pane_id')
+            require_frontmost(self.app.pid)
+            return focused == pane_id
+
+        wait_for('invoking shell selected', selected, retry_cli_errors=False)
+
+    def open_checkout(self, directory, pane_id=None, *, capture_output=False):
+        with self.checkout_step(f'Open {directory}'):
+            if pane_id is not None:
+                self.select_invoking_shell(pane_id)
+            status = self.root / f'open-status-{time.monotonic_ns()}'
+            command = 'bernstein open ' + shlex.quote(str(directory))
+            if capture_output:
+                command += ' >/dev/null'
+            self.type_command(command + '; echo $? > ' + shlex.quote(str(status)), pane_id)
+            code = wait_for('bernstein open exit status', lambda: status.exists() and status.read_text().strip())
+            self.assertEqual(code, '0', f'bernstein open exited with status {code}')
+
+    def project_tab(self, label, *, seconds=25):
+        def selected():
+            panes = checkout_roles(self.list_panes(), label)
+            client = self.gui_client()
+            if (panes and proportions_ready(panes) and client.get('workspace') == 'example'
+                    and client.get('focused_pane_id') == panes[0]['pane_id']):
+                return panes
+        with self.checkout_step(f'Observe {label}'):
+            return wait_for(f'GUI shows example / {label}', selected, seconds=seconds, retry_cli_errors=False)
+
+    def checkout_processes(self, panes, directory, *, server=None):
+        if server is None:
+            label = panes[0]['tab_title']
+            server = wait_for(f'server layout for {label}', lambda: checkout_roles(self.list_panes(server=True), label))
+        result = []
+        # Pane IDs belong to one endpoint. Divider coordinates can change between observations.
+        for pane, remote, program in zip(panes, server, ('pi', 'bash', 'nvim')):
+            pid = self.process_id(remote, program)
+            cwd = subprocess.check_output(['lsof', '-a', '-p', str(pid), '-d', 'cwd', '-Fn'], text=True)
+            self.assertIn(f'n{directory}', cwd.splitlines())
+            result.append((pane['tab_id'], pane['pane_id'], remote['tab_id'], remote['pane_id'], pid))
+        return result
+
+    def primary_checkout(self):
+        for tool in ('git', 'wt', 'nvim'):
+            self.assertIsNotNone(shutil.which(tool), f'missing {tool} on PATH')
+        primary = self.root / 'project checkouts' / 'example'
+        subprocess.run(['git', 'init', '-q', '-b', 'main', str(primary)], env=self.env, check=True)
+        subprocess.run(['git', '-C', str(primary), '-c', 'user.name=Fixture', '-c', 'user.email=test@invalid',
+                        'commit', '-q', '--allow-empty', '-m', 'fixture'], env=self.env, check=True)
+        return primary
+
+    def test_resize_between_gui_and_server_observations(self):
+        primary = self.primary_checkout()
+        self.start_gui()
+        self.open_checkout(primary)
+        gui = self.project_tab('main')
+        initial_server = wait_for('server layout before resize', lambda: checkout_roles(self.list_panes(server=True), 'main'))
+        before = self.checkout_processes(gui, primary, server=initial_server)
+        _, shell, editor = initial_server
+        initial_rows = {editor['top_row'], gui[2]['top_row']}
+        self.cli('activate-pane', '--pane-id', str(shell['pane_id']), server=True)
+        self.cli('adjust-pane-size', '--pane-id', str(shell['pane_id']), 'Down', server=True)
+
+        def moved_layout():
+            server = checkout_roles(self.list_panes(server=True), 'main')
+            if server and server[2]['top_row'] not in initial_rows:
+                return server
+
+        resized = wait_for('server divider differs from both pre-resize positions', moved_layout)
+        self.assertEqual(self.checkout_processes(gui, primary, server=resized), before)
+
+    def test_server_layout_without_visible_switch_fails(self):
+        primary = self.primary_checkout()
+        self.start_gui()
+        self.open_checkout(primary, capture_output=True)
+        self.assertIsNotNone(checkout_roles(self.list_panes(server=True), 'main'))
+        with self.assertRaises(ReadinessTimeout):
+            self.project_tab('main', seconds=1)
+        with self.checkout_step('Verify the GUI stayed in its original workspace'):
+            self.assertEqual(self.gui_client().get('workspace'), 'default')
+
+    def test_failed_checkout_command_reports_exit_status(self):
+        primary = self.primary_checkout()
+        subprocess.run(['git', '-C', str(primary), 'config', 'wt.project', 'Bernstein'], env=self.env, check=True)
+        self.start_gui()
+        with self.assertRaisesRegex(AssertionError, 'bernstein open exited with status 1'):
+            self.open_checkout(primary)
+        self.assertFalse(self.server_socket.exists())
+
+    def test_project_checkouts(self):
+        primary = self.primary_checkout()
+        linked = self.root / 'linked checkout'
+        subprocess.run(['git', '-C', str(primary), 'worktree', 'add', '-q', '-b', 'hh/feature', str(linked)],
+                       env=self.env, check=True)
+        self.start_gui()
+        self.open_checkout(primary)
+        panes = self.project_tab('main')
+        first = self.checkout_processes(panes, primary)
+        self.open_checkout(linked, panes[1]['pane_id'])
+        second = self.project_tab('feature')
+        self.checkout_processes(second, linked)
+        self.assertEqual(panes[0]['window_id'], second[0]['window_id'])
+        self.assertNotEqual(panes[0]['tab_id'], second[0]['tab_id'])
+        self.open_checkout(primary, second[1]['pane_id'])
+        self.assertEqual(self.checkout_processes(self.project_tab('main'), primary), first)
+        self.assertEqual(len([p for p in self.list_panes(server=True) if p['workspace'] == 'example']), 6)
+
+    def test_open_preserves_shell_only_tab(self):
+        self.check_shell_tab(server=True)
+
+    def test_open_returns_to_gui_local_shell(self):
+        self.check_shell_tab(server=False)
+
+    def check_shell_tab(self, server):
+        checkout = self.root / 'example'
+        subprocess.run(['git', 'init', '-q', '-b', 'main', str(checkout)], env=self.env, check=True)
+        subprocess.run(['git', '-C', str(checkout), '-c', 'user.name=Fixture', '-c', 'user.email=test@invalid',
+                        'commit', '-q', '--allow-empty', '-m', 'fixture'], env=self.env, check=True)
+        self.start_gui()
+        self.type_command('bernstein')
+        self.wait_workspace('Bernstein')
+        domain = [] if server else ['--domain-name', 'local']
+        shell = self.cli('spawn', *domain, '--new-window', '--workspace', 'example', '--cwd', str(checkout),
+                         server=server).strip()
+        self.cli('set-tab-title', '--pane-id', shell, '--', 'my shell', server=server)
+        def shell_tab():
+            pane, = [p for p in self.list_panes(server=server) if p['workspace'] == 'example']
+            return pane['tab_title'], pane['tab_id'], pane['pane_id'], self.process_id(pane, 'bash')
+        before = shell_tab()
+        self.action('default')
+        self.wait_workspace('default')
+        self.open_checkout(checkout)
+        self.wait_workspace('example')
+        self.assertEqual(shell_tab(), before)
+        if not server:
+            # The coordinator shell inherits the server socket, not this GUI's socket.
+            self.action('default')
+            self.wait_workspace('default')
+            self.type_command('bernstein')
+            self.wait_workspace('Bernstein')
+            _, right = self.gui_layout()
+            self.open_checkout(checkout, right['pane_id'])
+            self.wait_workspace('example')
+            self.assertEqual(shell_tab(), before)
+
     def test_launcher_lifecycle(self):
+        extensions = Path(self.env['PI_CODING_AGENT_DIR']) / 'extensions'
+        extensions.mkdir(parents=True)
+        (extensions / 'ready.ts').symlink_to(FIXTURES / 'ready.ts')
         self.start_gui()
         self.assertFalse(self.server_socket.exists(), 'normal startup started a server')
-        # Cold launch from a fresh shell with no startup files.
-        self.type_command('bernstein')
+        self.type_command('bernstein')  # Cold launch from a fresh shell without startup files.
         self.wait_workspace('Bernstein')
         first = self.identity()
         left, _ = self.gui_layout()
-        # Pi records !command output in the conversation without calling a model.
-        # Split the marker so the echoed input alone cannot satisfy the assertion.
-        self.type_command("!printf '%s%s\\n' bernstein- reconnected", left['pane_id'])
+        wait_for('coordinator session_start', (self.root / 'pi-ready').exists)
+        pane = str(left['pane_id'])
+        self.cli('send-text', '--no-paste', '--pane-id', pane, '--', MARKER_COMMAND)
+        wait_for('marker command visible in Pi editor', lambda: marker_input_visible(
+            self.cli('get-text', '--pane-id', pane)), retry_cli_errors=False)
+        self.cli('send-text', '--no-paste', '--pane-id', pane, '--', '\r')
         self.wait_conversation(left)
 
         self.action('default')

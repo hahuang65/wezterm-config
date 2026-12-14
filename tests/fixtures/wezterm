@@ -1,16 +1,19 @@
 #!/bin/sh
 set -eu
+invocation=$*
+printf '%s\n' "${invocation#--skip-config cli --prefer-mux }" >> "$calls"
 if [ -n "${WEZTERM_UNIX_SOCKET:-}" ]; then
-  echo 'Bernstein must query the server, not the current GUI' >&2
-  exit 1
+  [ "$*" = '--skip-config cli --no-auto-start list --format json' ] || exit 1
+  printf '[]\n'
+  exit 0
 fi
 [ "$1" = --skip-config ] && [ "$2" = cli ] && [ "$3" = --prefer-mux ] || exit 1
 shift 3
-printf '%s\n' "$*" >> "$calls"
 case $1 in
   list) printf '%s\n' "$listing" ;;
+  list-clients) printf '[]\n' ;;
   spawn) printf '7\n' ;;
   split-pane) printf '8\n' ;;
-  activate-pane) ;;
+  activate-pane|set-tab-title) ;;
   *) exit 1 ;;
 esac

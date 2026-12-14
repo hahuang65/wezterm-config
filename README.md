@@ -41,6 +41,18 @@ Pi’s shell tool captures that output: it can invoke the launcher, but you shou
 The invoking GUI attaches to the server and displays the workspace.
 Ordinary WezTerm startup does not connect to Bernstein.
 
+To open a Git checkout from a WezTerm shell, run `bernstein open <directory>`.
+This command uses `wt list --all --json` in that directory and requires WT (`wt`) and Neovim (`nvim`) on `PATH`.
+A linked worktree opens as a tab in its originating project’s workspace, not as a separate workspace.
+The workspace uses WT’s project name, and the tab shows the branch without a leading `hh/`.
+For example, `hh/bernstein-roundtrip` appears as `bernstein-roundtrip` alongside `main` in the `wezterm` workspace.
+
+A new checkout tab starts Pi on the left, with your shell above Neovim on the right, all in the checkout root.
+Bernstein requests equal columns and gives Neovim 75% of the right column’s rows when it creates the split.
+WezTerm controls the sizes after that.
+If the project workspace already has a tab with a leftmost pane at the checkout root, `open` focuses it and preserves its title, layout, and running programs.
+Bernstein checks the invoking GUI as well as the mux server, so a GUI-local shell tab stays local and shell-only.
+
 To check reconnect on macOS:
 
 1. Run `bernstein`, then run `echo $$` in its right-hand shell and note the shell process ID.
@@ -52,9 +64,11 @@ Stopping the mux server or rebooting ends the session.
 
 ### Testing Bernstein
 
-Both test commands require a Rust toolchain with `cargo` on `PATH`.
+Both test commands require `python3` and a Rust toolchain with `cargo` on `PATH`.
 Run `bash tests/config_test.sh` for the executable’s mux commands and the WezTerm config checks.
-Run the end-to-end test in a macOS desktop session with Python 3, Pi, Bash, and `lsof` available.
+Run the end-to-end tests in a macOS desktop session with Python 3, Pi, Bash, Git, WT, Neovim, and `lsof` available.
+Leave the desktop idle and let the disposable WezTerm GUI stay frontmost while the tests run.
+The suite checks macOS foreground focus when selecting an invoking shell; it does not bring the GUI to the front for you.
 The test requires `wezterm`, `wezterm-gui`, and `wezterm-mux-server` on `PATH`.
 If any are missing and WezTerm is installed in `/Applications`, run `export PATH="/Applications/WezTerm.app/Contents/MacOS:$PATH"` before building and testing:
 
@@ -62,7 +76,8 @@ If any are missing and WezTerm is installed in `/Applications`, run `export PATH
 python3 -B tests/live/reconnect.py
 ```
 
-The live test builds the executable with the same helper, then opens two disposable GUI instances in sequence using a temporary home and private mux server.
+The live suite builds the executable with the same helper and uses disposable GUI instances, temporary homes, and private mux servers.
+It opens a primary checkout and a linked worktree, verifies both layouts and working directories, and checks that returning to the primary preserves the pane and process IDs.
 It checks normal startup, the initial Pi/shell split, return to the existing tab, and the same Pi and shell processes after GUI quit and reconnect.
 It checks that a command result in the coordinator’s conversation is visible in the left pane both before quit and after reconnect.
 It also runs `bernstein` through Pi’s shell tool without a model call and checks the captured-output focus limitation.

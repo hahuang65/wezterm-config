@@ -2,7 +2,8 @@ local function noop() end
 local handlers, workspaces = {}, {}
 local active_workspace
 local server_workspaces = {}
-local attachments = 0
+local attachments, switches = 0, 0
+local attached = false
 
 package.preload.wezterm = function()
   return {
@@ -19,13 +20,21 @@ package.preload.wezterm = function()
     mux = {
       get_domain = function(name)
         assert(name == "bernstein-client")
-        return { attach = function()
-          attachments = attachments + 1
-          workspaces = server_workspaces
-        end }
+        return {
+          state = function() return attached and "Attached" or "Detached" end,
+          attach = function()
+            attachments = attachments + 1
+            attached = true
+            workspaces = server_workspaces
+          end,
+        }
       end,
       get_workspace_names = function() return workspaces end,
-      set_active_workspace = function(name) active_workspace = name end,
+      get_active_workspace = function() return active_workspace end,
+      set_active_workspace = function(name)
+        switches = switches + 1
+        active_workspace = name
+      end,
     },
   }
 end
@@ -43,6 +52,16 @@ focus(nil, nil, "bernstein_focus", "other")
 assert(attachments == 0 and active_workspace == nil, "ignore unrelated terminal output")
 focus(nil, nil, "bernstein_focus", "1")
 assert(active_workspace == "Bernstein", "attach to the server before switching to its workspace")
+server_workspaces = { "default", "Bernstein", "example" }
+focus(nil, nil, "bernstein_project", "example")
+assert(active_workspace == "example", "switch to the existing project workspace")
+local prior_attachments, prior_switches = attachments, switches
+focus(nil, nil, "bernstein_project", "example")
+assert(attachments == prior_attachments and switches == prior_switches,
+  "an attached GUI already showing the project must leave pane selection alone")
+attached = false
+focus(nil, nil, "bernstein_project", "example")
+assert(attached and active_workspace == "example", "the same workspace name must not skip a cold attach")
 assert(config.unix_domains[1].name == "unix" and not config.unix_domains[1].no_serve_automatically,
   "keep normal explicit WezTerm connections available")
 assert(config.unix_domains[2].no_serve_automatically, "terminal output must not start a server")

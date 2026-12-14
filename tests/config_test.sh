@@ -12,6 +12,7 @@ if ! grep -Fq 'config.adjust_window_size_when_changing_font_size = false' "$CONF
 fi
 
 cargo test --locked --manifest-path "$REPOSITORY_DIR/bernstein/Cargo.toml"
+python3 -B -m unittest discover -s "$REPOSITORY_DIR/tests/live" -p 'test_*.py'
 
 if command -v lua >/dev/null 2>&1; then
   lua "$REPOSITORY_DIR/tests/fullscreen_scroll_test.lua" "$CONFIG_FILE"

@@ -204,10 +204,19 @@ if wezterm.gui then
   }
 end
 wezterm.on("user-var-changed", function(_, _, name, value)
-  if name ~= "bernstein_focus" or value ~= "1" then return end
-  wezterm.mux.get_domain("bernstein-client"):attach()
+  local target
+  if name == "bernstein_focus" and value == "1" then target = "Bernstein"
+  elseif name == "bernstein_project" or name == "bernstein_visible_project" then target = value
+  else return end
+  if name ~= "bernstein_visible_project" then
+    local domain = wezterm.mux.get_domain("bernstein-client")
+    -- The launcher already selected the checkout pane on this server.
+    if name == "bernstein_project" and wezterm.mux.get_active_workspace() == target
+      and domain:state() == "Attached" then return end
+    domain:attach()
+  end
   for _, workspace in ipairs(wezterm.mux.get_workspace_names()) do
-    if workspace == "Bernstein" then
+    if workspace == target then
       wezterm.mux.set_active_workspace(workspace)
       return
     end

@@ -24,3 +24,53 @@ output_again=$(sh -c 'exec bernstein')
 [[ $output_again == "$output" ]]
 grep -Fxq 'activate-pane --pane-id 7' "$calls"
 ! grep -Eq '^(spawn|split-pane) ' "$calls" || exit 1
+
+# Open the checkout resolved by WT, not the directory of the invoking shell.
+checkout=$(cd "$(mktemp -d "${TMPDIR:-/tmp}"'/checkout-"%20.XXXXXXXX')" && pwd -P)
+trap 'rm -f "$calls"; rmdir "$checkout"' EXIT
+export checkout fixture_project=example branch=main
+listing='[]'
+: > "$calls"
+if diagnostic=$(fixture_project=Bernstein bernstein open "$checkout" 2>&1); then
+  echo 'Expected open to reject the reserved coordinator workspace' >&2
+  exit 1
+fi
+[[ $diagnostic == *Bernstein*reserved* && ! -s $calls ]]
+: > "$calls"
+focus=$(bernstein open "$checkout")
+grep -Fxq -- '--skip-config cli --no-auto-start list --format json' "$calls"
+grep -Fxq "spawn --new-window --workspace example --cwd $checkout -- pi" "$calls"
+grep -Fxq "split-pane --pane-id 7 --right --percent 50 --cwd $checkout" "$calls"
+grep -Fxq "split-pane --pane-id 8 --bottom --percent 75 --cwd $checkout -- nvim" "$calls"
+grep -Fxq 'set-tab-title --pane-id 7 -- main' "$calls"
+grep -Fxq 'activate-pane --pane-id 7' "$calls"
+[[ $focus == $'\033]1337;SetUserVar=bernstein_project=ZXhhbXBsZQ==\a' ]]
+
+# A linked checkout belongs to the existing project window, not a second workspace.
+export branch=hh/feature
+listing='[{"workspace":"example","pane_id":4,"window_id":11,"tab_title":"main","cwd":"file:///somewhere/else","left_col":0}]'
+: > "$calls"
+bernstein open "$checkout" >/dev/null
+grep -Fxq "spawn --window-id 11 --cwd $checkout -- pi" "$calls"
+grep -Fxq 'set-tab-title --pane-id 7 -- feature' "$calls"
+
+file_url() {
+  python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).absolute().as_uri())' "$1"
+}
+
+# Match the checkout, not a shortened branch label or the right shell's current directory.
+listing="[{\"workspace\":\"example\",\"pane_id\":14,\"window_id\":11,\"tab_title\":\"feature\",\"cwd\":\"$(file_url "$checkout")\",\"left_col\":0}]"
+: > "$calls"
+bernstein open "$checkout" >/dev/null
+grep -Fxq 'activate-pane --pane-id 14' "$calls"
+! grep -Eq '^(spawn|split-pane) ' "$calls" || exit 1
+
+# The shell reports a symlink to the checkout while WT reports its physical path.
+alias_dir=$(mktemp -d "${TMPDIR:-/tmp}/alias-%20.XXXXXXXX")
+trap 'rm -f "$calls" "$alias_dir/worktree"; rmdir "$alias_dir" "$checkout"' EXIT
+ln -s "$checkout" "$alias_dir/worktree"
+listing="[{\"workspace\":\"example\",\"pane_id\":19,\"window_id\":11,\"cwd\":\"$(file_url "$alias_dir/worktree")\",\"left_col\":0}]"
+: > "$calls"
+bernstein open "$checkout" >/dev/null
+grep -Fxq 'activate-pane --pane-id 19' "$calls"
+! grep -Eq '^(spawn|split-pane|set-tab-title) ' "$calls" || exit 1

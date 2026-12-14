@@ -1,3 +1,5 @@
+mod project;
+
 use serde::Deserialize;
 use std::env;
 use std::io;
@@ -22,7 +24,11 @@ fn mux() -> Command {
 fn output(cmd: &mut Command) -> io::Result<Vec<u8>> {
     let result = cmd.stderr(Stdio::inherit()).output()?;
     if !result.status.success() {
-        return Err(io::Error::other(format!("wezterm: {}", result.status)));
+        return Err(io::Error::other(format!(
+            "{}: {}",
+            cmd.get_program().to_string_lossy(),
+            result.status
+        )));
     }
     Ok(result.stdout)
 }
@@ -52,10 +58,7 @@ fn create_workspace() -> Result<u64, Box<dyn std::error::Error>> {
     Ok(pane_id)
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
-    if env::args_os().len() != 1 || env::var_os("WEZTERM_PANE").is_none_or(|v| v.is_empty()) {
-        return Err("Usage: run bernstein without arguments in a WezTerm pane.".into());
-    }
+fn coordinator() -> Result<(), Box<dyn std::error::Error>> {
     let listing = output(mux().args(["list", "--format", "json"]))?;
     let panes: Vec<Pane> = serde_json::from_slice(&listing)?;
     let oldest = panes
@@ -70,6 +73,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     output(mux().args(["activate-pane", "--pane-id", &pane_id.to_string()]))?;
     print!("\x1b]1337;SetUserVar=bernstein_focus=MQ==\x07");
     Ok(())
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    const USAGE: &str = "Usage (in a WezTerm pane): bernstein | bernstein open <directory>";
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    if env::var_os("WEZTERM_PANE").is_none_or(|v| v.is_empty()) {
+        return Err(USAGE.into());
+    }
+    match args.as_slice() {
+        [] => coordinator(),
+        [cmd, directory] if cmd == "open" => project::open(directory.as_ref()),
+        _ => Err(USAGE.into()),
+    }
 }
 
 fn main() -> ExitCode {
