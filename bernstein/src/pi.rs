@@ -42,14 +42,16 @@ fn materialize(path: &Path, source: &str) -> io::Result<()> {
 // Cargo installs one executable. Keep its bundled adapters outside Pi discovery paths.
 fn adapter(role: &str, source: &str) -> io::Result<PathBuf> {
     const SOCKET: &str = include_str!("../pi/socket.ts");
+    const ACTIVITY: &str = include_str!("../pi/activity.ts");
     let home = env::var_os("HOME").ok_or_else(|| io::Error::other("HOME is not set"))?;
     let mut version = DefaultHasher::new();
-    (SOCKET, source).hash(&mut version);
+    (SOCKET, ACTIVITY, source).hash(&mut version);
     let dir = PathBuf::from(home)
         .join(".cache/bernstein")
         .join(format!("{:016x}", version.finish()));
     DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
     materialize(&dir.join("socket.ts"), SOCKET)?;
+    materialize(&dir.join("activity.ts"), ACTIVITY)?;
     let path = dir.join(role);
     materialize(&path, source)?;
     Ok(path)

@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { publishActivity } from './activity.ts';
 import { maxBytes, socketPath } from './socket.ts';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -20,6 +21,7 @@ async function assignment(req: IncomingMessage, root: string) {
 }
 
 export default function (pi: ExtensionAPI) {
+  publishActivity(pi);
   let pending: { id: string; res: ServerResponse; phase: 'queued' | 'answering' | 'answered'; overlapped?: boolean; clearStatus: () => void; reply?: string } | undefined;
   let server: ReturnType<typeof createServer> | undefined;
   function finish(status: number, text: string) {

@@ -195,7 +195,7 @@ end)
 -- It should be fixed now, but if it ever doesn't work, then
 -- `use_dead_keys = true` should fix it.
 local config = wezterm.config_builder()
-
+package.path = wezterm.config_dir .. "/?.lua;" .. package.path
 -- Both clients use the standard local socket. Only an explicit connection can start the server.
 if wezterm.gui then
   config.unix_domains = {
@@ -248,8 +248,7 @@ config.font = wezterm.font_with_fallback({
 })
 config.font_size = 14
 config.adjust_window_size_when_changing_font_size = false
-config.enable_tab_bar = true
-config.hide_tab_bar_if_only_one_tab = true
+config.enable_tab_bar = false
 config.enable_wayland = true
 config.front_end = "OpenGL"
 config.window_decorations = decorations
@@ -263,6 +262,7 @@ config.color_scheme = "Catppuccin Mocha"
 config.scrollback_lines = 10000
 config.window_close_confirmation = "NeverPrompt"
 config.keys = {
+  { key = "p", mods = "SUPER", action = wezterm.action_callback(require("tab_picker")) },
   -- Open scrollback in nvim
   { key = "E", mods = "SHIFT|CTRL", action = wezterm.action({ EmitEvent = "trigger-nvim-with-scrollback" }) },
   -- search for things that look like git hashes

@@ -7,6 +7,17 @@ I will do my best to comment the configuration file. Feel free to crib/steal thi
 
 Run `./install.sh` from this repository to link the configuration files.
 
+### Switch to an open workspace or tab
+
+Press **Cmd+P** in WezTerm and type part of a workspace or tab name.
+For example, type `wezterm`, select `wezterm / bernstein-roundtrip`, and press **Enter** to return to that tab in its window.
+Choose the workspace name alone to switch without selecting a particular tab, or press **Esc** to cancel.
+When you open the picker, `● working` marks a tab where a Bernstein-launched Pi is handling a request, even if another pane has focus.
+Reopen the picker to refresh the labels.
+Pi sessions started before activity reporting was added do not report their status.
+The picker lists existing workspaces and tabs known to this GUI.
+It does not open a checkout or start Pi.
+
 ### Bernstein
 
 Bernstein is an optional executable, separate from the WezTerm config installer.

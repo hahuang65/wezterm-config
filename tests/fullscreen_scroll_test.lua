@@ -12,6 +12,7 @@ package.preload.wezterm = function()
       SendString = function(text) return { SendString = text } end,
     }, { __call = function(_, action) return action end }),
     action_callback = function(callback) return callback end,
+    config_dir = arg[1]:match('^(.*)/') or '.',
     config_builder = function() return {} end,
     default_hyperlink_rules = function() return {} end,
     font_with_fallback = noop,
@@ -44,6 +45,7 @@ package.preload["local"] = function()
 end
 
 local config = dofile(arg[1])
+assert(config.enable_tab_bar == false, 'hide the tab bar regardless of tab count')
 local focus = assert(handlers["user-var-changed"], "bernstein needs a GUI workspace switch handler")
 assert(attachments == 0, "ordinary startup must not attach to the server")
 server_workspaces = { "default", "Bernstein" }
@@ -65,6 +67,33 @@ assert(attached and active_workspace == "example", "the same workspace name must
 assert(config.unix_domains[1].name == "unix" and not config.unix_domains[1].no_serve_automatically,
   "keep normal explicit WezTerm connections available")
 assert(config.unix_domains[2].no_serve_automatically, "terminal output must not start a server")
+
+-- The live test selects a tab. Here verify what a workspace search can match.
+local picker
+for _, key in ipairs(config.keys) do
+  if key.mods == 'SUPER' and key.key == 'p' then picker = key.action end
+end
+assert(picker, 'Cmd+P should open the workspace and tab picker')
+require('wezterm').mux.all_windows = function()
+  local function window(name, id, title)
+    local tab = { tab_id = function() return id end, get_title = function() return title end,
+      panes = function() return {} end }
+    return { get_workspace = function() return name end, tabs = function() return { tab } end }
+  end
+  return { window('Bernstein', 1, 'main'), window('wezterm', 2, 'main'), window('wezterm', 3, 'bernstein-roundtrip') }
+end
+active_workspace = 'Bernstein'
+local selector
+picker({ perform_action = function(_, action) selector = action.InputSelector end }, {})
+assert(selector and selector.fuzzy, 'search open workspaces and tabs with fuzzy matching')
+local choices = {}
+for _, choice in ipairs(selector.choices) do choices[choice.label] = choice.id end
+assert(choices.wezterm and choices['wezterm / main'], 'search by workspace name as well as tab title')
+assert(choices['wezterm / bernstein-roundtrip'] and #selector.choices == 5, 'list tabs from both project windows')
+selector.action(nil, nil, nil)
+assert(active_workspace == 'Bernstein', 'cancel must leave the active workspace alone')
+selector.action(nil, nil, choices.wezterm, 'wezterm')
+assert(active_workspace == 'wezterm', 'choose a workspace without choosing a tab')
 
 local escape = string.char(27)
 

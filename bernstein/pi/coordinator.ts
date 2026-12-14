@@ -1,4 +1,5 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
+import { publishActivity } from './activity.ts';
 import { maxBytes, socketPath } from './socket.ts';
 import { request } from 'node:http';
 import { connect } from 'node:net';
@@ -69,6 +70,7 @@ function askWorker(pane: number, root: string, assignment: string) {
 }
 
 export default function (pi: ExtensionAPI) {
+  publishActivity(pi);
   let waiting = false;
   pi.registerTool({
     name: 'bernstein_assign', label: 'Assign to checkout Pi', exposure: 'model-only',

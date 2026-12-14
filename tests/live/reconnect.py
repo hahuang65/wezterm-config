@@ -18,6 +18,7 @@ from assignment_interrupt import check_interrupted_assignment
 from build_binary import build_binary
 from checkout_view import checkout_roles, pane_summary, proportions_ready
 from coordinator_marker import MARKER_COMMAND, marker_input_visible
+from tab_picker import check_picker_activity, check_tab_picker
 from observations import ReadinessTimeout, require_frontmost, wait_for
 
 
@@ -313,6 +314,12 @@ class ReconnectTest(unittest.TestCase):
 
     def test_choose_checkout_before_assignment(self):
         check_assignment(self, ambiguous=True)
+
+    def test_picker_marks_a_working_pi(self):
+        check_picker_activity(self)
+
+    def test_picker_returns_to_existing_checkout_tab(self):
+        check_tab_picker(self)
 
     def test_project_checkouts(self):
         primary = self.primary_checkout()
