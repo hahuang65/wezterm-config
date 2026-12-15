@@ -10,7 +10,8 @@ If you update an existing linked checkout, Cmd+P keeps working; rerun `./install
 
 ### Switch to an open workspace or tab
 
-Press **Cmd+P** in WezTerm and type part of a workspace or tab name.
+Press **Cmd+P** to browse open workspaces, with their tabs indented beneath them.
+Use the arrow keys to browse, or type part of a workspace or tab name to filter the same list.
 For example, type `wezterm`, select `wezterm / bernstein-roundtrip`, and press **Enter** to return to that tab in its window.
 Choose the workspace name alone to switch without selecting a particular tab, or press **Esc** to cancel.
 When you open the picker, `● working` marks a tab where a Bernstein-launched Pi is handling a request, even if another pane has focus.

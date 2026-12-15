@@ -86,16 +86,23 @@ require('wezterm').mux.all_windows = function()
       panes = function() return {} end }
     return { get_workspace = function() return name end, tabs = function() return { tab } end }
   end
-  return { window('Bernstein', 1, 'main'), window('wezterm', 2, 'main'), window('wezterm', 3, 'bernstein-roundtrip') }
+  return { window('wezterm', 2, 'main'), window('wezterm !', 4, 'main'), window('Bernstein', 1, 'main'),
+    window('wezterm', 3, 'bernstein-roundtrip') }
 end
 active_workspace = 'Bernstein'
 local selector
 picker({ perform_action = function(_, action) selector = action.InputSelector end }, {})
 assert(selector and selector.fuzzy, 'search open workspaces and tabs with fuzzy matching')
-local choices = {}
-for _, choice in ipairs(selector.choices) do choices[choice.label] = choice.id end
-assert(choices.wezterm and choices['wezterm / main'], 'search by workspace name as well as tab title')
-assert(choices['wezterm / bernstein-roundtrip'] and #selector.choices == 5, 'list tabs from both project windows')
+local choices, labels = {}, {}
+for _, choice in ipairs(selector.choices) do
+  choices[choice.label] = choice.id
+  table.insert(labels, choice.label)
+end
+assert(table.concat(labels, '\n') == table.concat({
+  'Bernstein', '  Bernstein / main',
+  'wezterm', '  wezterm / bernstein-roundtrip', '  wezterm / main',
+  'wezterm !', '  wezterm ! / main',
+}, '\n'), 'group all windows of each workspace under one heading, even with overlapping workspace names')
 -- Deliver the selection in a fresh config context that never opened the picker.
 handlers = {}
 package.loaded.tab_picker = nil
@@ -111,9 +118,9 @@ require('wezterm').mux.get_tab = function(id)
   } end }
 end
 select_row(nil, nil, nil)
-select_row(nil, nil, choices['wezterm / bernstein-roundtrip']) -- Closed since the picker opened.
+select_row(nil, nil, choices['  wezterm / bernstein-roundtrip']) -- Closed since the picker opened.
 assert(active_workspace == 'Bernstein' and not activated, 'cancel and closed tabs must leave focus alone')
-select_row(nil, nil, choices['wezterm / main'])
+select_row(nil, nil, choices['  wezterm / main'])
 assert(active_workspace == 'wezterm' and activated == 2 and focused_tab == 2, 'activate the selected tab by ID')
 active_workspace = 'Bernstein'
 workspaces = { 'Bernstein', 'wezterm' }

@@ -36,20 +36,27 @@ wezterm.on(selection_event, function(_, _, id)
 end)
 
 return function(window, pane)
-  local choices, workspaces = {}, {}
+  local names, tabs = {}, {}
   for _, win in ipairs(wezterm.mux.all_windows()) do
     local name = win:get_workspace()
-    local workspace_id = 'workspace:' .. name
-    if not workspaces[workspace_id] then
-      workspaces[workspace_id] = true
-      table.insert(choices, { id = workspace_id, label = name })
+    if not tabs[name] then
+      tabs[name] = {}
+      table.insert(names, name)
     end
     for _, tab in ipairs(win:tabs()) do
-      local id = 'tab:' .. tab:tab_id()
-      table.insert(choices, { id = id, label = name .. ' / ' .. tab_title(tab) .. activity(tab) })
+      table.insert(tabs[name], {
+        id = 'tab:' .. tab:tab_id(), label = '  ' .. name .. ' / ' .. tab_title(tab) .. activity(tab),
+      })
     end
   end
-  table.sort(choices, function(a, b) return a.label < b.label end)
+
+  local choices = {}
+  table.sort(names)
+  for _, name in ipairs(names) do
+    table.insert(choices, { id = 'workspace:' .. name, label = name })
+    table.sort(tabs[name], function(a, b) return a.label < b.label end)
+    for _, row in ipairs(tabs[name]) do table.insert(choices, row) end
+  end
   window:perform_action(wezterm.action({ InputSelector = {
     title = 'Switch to workspace or tab', fuzzy = true, choices = choices,
     action = wezterm.action { EmitEvent = selection_event },

@@ -50,16 +50,17 @@ def check_picker_activity(test):
     wait_for('worker ready', events.exists)
 
     shell = panes[1]['pane_id']
-    test.assertIn('example / main', picker_labels(test, shell))
+    rows = picker_labels(test, shell)
+    test.assertEqual(rows[rows.index('example') + 1], '  example / main')
     prompt(test, panes[0]['pane_id'], 'human question')
     try:
         test.assertTrue(model.human_started.wait(5), 'worker did not start the request')
         test.select_invoking_shell(shell)
-        test.assertIn('example / main  ● working', picker_labels(test, shell))
+        test.assertIn('  example / main  ● working', picker_labels(test, shell))
     finally:
         model.release_human.set()
     wait_for('worker settled', lambda: '"settled"' in events.read_text())
-    test.assertIn('example / main', picker_labels(test, shell))
+    test.assertIn('  example / main', picker_labels(test, shell))
 
     model.release_assignment.clear()
     try:
@@ -68,8 +69,8 @@ def check_picker_activity(test):
         coordinator_shell = test.gui_layout()[1]['pane_id']
         busy = [label for label in picker_labels(test, coordinator_shell) if label.endswith('  ● working')]
         test.assertEqual(len(busy), 2, busy)
-        test.assertIn('example / main  ● working', busy)
-        test.assertTrue(any(label.startswith('Bernstein / ') for label in busy), busy)
+        test.assertIn('  example / main  ● working', busy)
+        test.assertTrue(any(label.startswith('  Bernstein / ') for label in busy), busy)
     finally:
         model.release_assignment.set()
     wait_for('coordinator answered', lambda: final_text(transcript))
