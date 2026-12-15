@@ -14,36 +14,44 @@ local function activity(tab)
   return ''
 end
 
+-- WezTerm can deliver the result in a different Lua context from the one that opened the picker.
+local selection_event = 'bernstein-picker-selected'
+wezterm.on(selection_event, function(_, _, id)
+  if not id then return end
+  local tab_id = id:match('^tab:(%d+)$')
+  if tab_id then
+    -- get_tab raises an error if the tab closed while the picker was open.
+    local ok, tab = pcall(wezterm.mux.get_tab, tonumber(tab_id))
+    local target = ok and tab:window()
+    if not target then return end
+    tab:activate()
+    wezterm.mux.set_active_workspace(target:get_workspace())
+    target:gui_window():focus()
+    return
+  end
+  local workspace = id:match('^workspace:(.+)$')
+  for _, name in ipairs(wezterm.mux.get_workspace_names()) do
+    if name == workspace then wezterm.mux.set_active_workspace(name); return end
+  end
+end)
+
 return function(window, pane)
-  local choices, workspaces, tabs = {}, {}, {}
+  local choices, workspaces = {}, {}
   for _, win in ipairs(wezterm.mux.all_windows()) do
     local name = win:get_workspace()
     local workspace_id = 'workspace:' .. name
     if not workspaces[workspace_id] then
-      workspaces[workspace_id] = name
+      workspaces[workspace_id] = true
       table.insert(choices, { id = workspace_id, label = name })
     end
     for _, tab in ipairs(win:tabs()) do
       local id = 'tab:' .. tab:tab_id()
-      tabs[id] = tab
       table.insert(choices, { id = id, label = name .. ' / ' .. tab_title(tab) .. activity(tab) })
     end
   end
   table.sort(choices, function(a, b) return a.label < b.label end)
   window:perform_action(wezterm.action({ InputSelector = {
     title = 'Switch to workspace or tab', fuzzy = true, choices = choices,
-    action = wezterm.action_callback(function(_, _, id)
-      if not id then return end
-      local tab = tabs[id]
-      if tab then
-        local target = tab:window()
-        if not target then return end -- The tab closed while the picker was open.
-        tab:activate()
-        wezterm.mux.set_active_workspace(target:get_workspace())
-        target:gui_window():focus()
-      elseif workspaces[id] then
-        wezterm.mux.set_active_workspace(workspaces[id])
-      end
-    end),
+    action = wezterm.action { EmitEvent = selection_event },
   } }), pane)
 end

@@ -203,7 +203,7 @@ if wezterm.gui then
     { name = "bernstein-client", no_serve_automatically = true },
   }
 end
-wezterm.on("user-var-changed", function(_, _, name, value)
+local function focus_workspace(_, _, name, value)
   local target
   if name == "bernstein_focus" and value == "1" then target = "Bernstein"
   elseif name == "bernstein_project" or name == "bernstein_visible_project" then target = value
@@ -221,7 +221,8 @@ wezterm.on("user-var-changed", function(_, _, name, value)
       return
     end
   end
-end)
+end
+wezterm.on("user-var-changed", focus_workspace)
 
 local function scroll_or_send_key(key, pages)
   local scroll = wezterm.action.ScrollByPage(pages)
@@ -386,6 +387,11 @@ config.keys = {
   -- Send CSI u sequence for Shift+Enter so apps like Claude Code can distinguish it
   { key = "Enter", mods = "SHIFT", action = wezterm.action({ SendString = "\x1b[13;2u" }) },
 }
+if package.searchpath('pane_navigation', package.path) then
+  require('pane_navigation')(config.keys, focus_workspace)
+else
+  wezterm.log_warn('Run ./install.sh from the WezTerm config repository to enable the Ctrl+Alt shortcuts.')
+end
 config.hyperlink_rules = hyperlink_rules
 config.initial_cols = 160
 config.initial_rows = 48

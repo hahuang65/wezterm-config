@@ -14,7 +14,28 @@ wezterm.on('user-var-changed', function(_, pane, name)
     os.rename(request .. '.tmp-labels', request .. '.labels')
   end }, pane)
 end)
-local picker_window, picker_pane
+-- A keypress does not depend on terminal output or status repaints. Drive it from the GUI clock.
+local function navigation_request()
+  wezterm.time.call_after(0.1, navigation_request)
+  local path = request .. '.navigation'
+  local file = io.open(path)
+  if not file then return end
+  local id, letter = file:read('*l'):match('^(%d+) ([bhjkl])$')
+  file:close()
+  local pane = wezterm.mux.get_pane(tonumber(id))
+  local window = pane:window():gui_window()
+  if not window:is_focused() or window:active_pane():pane_id() ~= pane:pane_id() then return end
+  for _, key in ipairs(config.keys) do
+    if key.mods == 'ALT|CTRL' and key.key == letter then
+      os.remove(path)
+      window:perform_action(key.action, pane)
+      return
+    end
+  end
+end
+if os.getenv('BERNSTEIN_TEST_NAVIGATION') then
+  wezterm.on('gui-startup', function() wezterm.time.call_after(0.1, navigation_request) end)
+end
 wezterm.on('update-status', function(window, pane)
   local f = io.open(request)
   if not f then return end
@@ -24,14 +45,18 @@ wezterm.on('update-status', function(window, pane)
     for _, key in ipairs(config.keys) do
       if key.mods == 'SUPER' and key.key == 'p' then
         os.remove(request)
-        picker_window, picker_pane = window:window_id(), pane:pane_id()
+        -- Later status updates may run in another Lua context in this disposable GUI.
+        wezterm.GLOBAL.test_picker_origin = { window = window:window_id(), pane = pane:pane_id() }
         window:perform_action(key.action, pane)
         return
       end
     end
-  elseif action == 'select-main' and window:window_id() == picker_window and pane:pane_id() ~= picker_pane then
+  elseif action == 'select-main' then
+    local origin = wezterm.GLOBAL.test_picker_origin
     -- Drive the selector overlay, never the shell or Pi pane underneath it.
+    if not origin or window:window_id() ~= origin.window or pane:pane_id() == origin.pane then return end
     os.remove(request)
+    wezterm.GLOBAL.test_picker_origin = nil
     for key in ('main'):gmatch('.') do window:perform_action(wezterm.action.SendKey { key = key }, pane) end
     window:perform_action(wezterm.action.SendKey { key = 'Enter' }, pane)
   elseif action == 'default' or action == 'quit' then

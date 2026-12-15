@@ -19,6 +19,7 @@ from build_binary import build_binary
 from checkout_view import checkout_roles, pane_summary, proportions_ready
 from coordinator_marker import MARKER_COMMAND, marker_input_visible
 from tab_picker import check_picker_activity, check_tab_picker
+from navigation_case import check_jump, check_editor_navigation, check_unclean_editor_exit
 from observations import ReadinessTimeout, require_frontmost, wait_for
 
 
@@ -82,12 +83,13 @@ class ReconnectTest(unittest.TestCase):
                 wait_for('private server stopped', lambda: subprocess.run(
                     ['lsof', '-t', str(pidfile)], capture_output=True).returncode == 1)
 
-    def start_gui(self):
+    def start_gui(self, *, gui_path=None):
+        gui_env = self.env if gui_path is None else {**self.env, 'PATH': gui_path}
         self.app = subprocess.Popen([
-            'wezterm-gui', '--config-file', str(FIXTURES / 'gui.lua'), 'start',
+            shutil.which('wezterm-gui', path=self.env['PATH']), '--config-file', str(FIXTURES / 'gui.lua'), 'start',
             '--always-new-process', '--class', f'BernsteinTest-{self.root.name}',
             '--cwd', self.env['HOME'], '--', '/bin/bash', '--noprofile', '--norc',
-        ], env=self.env, cwd=self.env['HOME'])
+        ], env=gui_env, cwd=self.env['HOME'])
         self.addCleanup(self.stop_gui, self.app)
         self.gui_socket = wait_for('private GUI socket', lambda: next(
             self.root.rglob(f'gui-sock-{self.app.pid}'), None))
@@ -314,6 +316,15 @@ class ReconnectTest(unittest.TestCase):
 
     def test_choose_checkout_before_assignment(self):
         check_assignment(self, ambiguous=True)
+
+    def test_coordinator_shortcut(self):
+        check_jump(self)
+
+    def test_navigation_after_editor_exits_without_cleanup(self):
+        check_unclean_editor_exit(self, ROOT)
+
+    def test_editor_navigation_shortcuts(self):
+        check_editor_navigation(self, ROOT)
 
     def test_picker_marks_a_working_pi(self):
         check_picker_activity(self)

@@ -16,7 +16,13 @@ package.preload.wezterm = function()
     config_builder = function() return {} end,
     default_hyperlink_rules = function() return {} end,
     font_with_fallback = noop,
-    on = function(name, handler) handlers[name] = handler end,
+    on = function(name, handler)
+      local previous = handlers[name]
+      handlers[name] = function(...)
+        if previous then previous(...) end
+        handler(...)
+      end
+    end,
     gui = {},
     mux = {
       get_domain = function(name)
@@ -90,10 +96,70 @@ local choices = {}
 for _, choice in ipairs(selector.choices) do choices[choice.label] = choice.id end
 assert(choices.wezterm and choices['wezterm / main'], 'search by workspace name as well as tab title')
 assert(choices['wezterm / bernstein-roundtrip'] and #selector.choices == 5, 'list tabs from both project windows')
-selector.action(nil, nil, nil)
-assert(active_workspace == 'Bernstein', 'cancel must leave the active workspace alone')
-selector.action(nil, nil, choices.wezterm, 'wezterm')
+-- Deliver the selection in a fresh config context that never opened the picker.
+handlers = {}
+package.loaded.tab_picker = nil
+require('tab_picker')
+local event = type(selector.action) == 'table' and selector.action.EmitEvent
+local select_row = assert(handlers[event], 'picker selection must work in a fresh Lua context')
+local activated, focused_tab
+require('wezterm').mux.get_tab = function(id)
+  assert(id == 2, 'tab already closed')
+  return { activate = function() activated = id end, window = function() return {
+    get_workspace = function() return 'wezterm' end,
+    gui_window = function() return { focus = function() focused_tab = id end } end,
+  } end }
+end
+select_row(nil, nil, nil)
+select_row(nil, nil, choices['wezterm / bernstein-roundtrip']) -- Closed since the picker opened.
+assert(active_workspace == 'Bernstein' and not activated, 'cancel and closed tabs must leave focus alone')
+select_row(nil, nil, choices['wezterm / main'])
+assert(active_workspace == 'wezterm' and activated == 2 and focused_tab == 2, 'activate the selected tab by ID')
+active_workspace = 'Bernstein'
+workspaces = { 'Bernstein', 'wezterm' }
+select_row(nil, nil, choices.wezterm, 'wezterm')
 assert(active_workspace == 'wezterm', 'choose a workspace without choosing a tab')
+
+local function ctrl_alt(letter)
+  for _, binding in ipairs(config.keys) do
+    if binding.mods == 'ALT|CTRL' and binding.key == letter then return binding.action end
+  end
+  error('missing Ctrl+Alt+' .. letter)
+end
+
+-- A GUI shortcut must not inject a shell command into the active program.
+local invoked
+require('wezterm').run_child_process = function(args) invoked = args; return true, '', '' end
+active_workspace = 'example'
+ctrl_alt('b')({}, { pane_id = function() return 42 end })
+assert(invoked[#invoked] == 'bernstein' and active_workspace == 'Bernstein',
+  'open or reuse the coordinator before switching the GUI')
+
+require('wezterm').procinfo = { pid = function() return 7 end,
+  executable_path_for_pid = function() return '/bin/nvim' end }
+for key, direction in pairs({ h = 'Left', j = 'Down', k = 'Up', l = 'Right' }) do
+  local function route(process, ok, reply)
+    local result, calls = nil, 0
+    local pane = { get_domain_name = function() return 'local' end, pane_id = function() return 1 end,
+      get_foreground_process_name = function() return process end,
+      get_tty_name = function() return '/dev/ttys001' end }
+    require('wezterm').run_child_process = function(args)
+      if args[1] == 'ps' then return true, '7 501 S /bin/wezterm-gui\n123 501 S+ ' .. process .. '\n', '' end
+      assert(args[#args - 1] == '123' and args[#args] == key)
+      calls = calls + 1
+      return ok, reply, ''
+    end
+    ctrl_alt(key)({ perform_action = function(_, action) result = action end, active_pane = function() return pane end,
+      is_focused = function() return true end }, pane)
+    assert(calls == (process == '/bin/nvim' and 1 or 0), 'no RPC for shells and no retries for editors')
+    return result
+  end
+  assert(route('/bin/bash').ActivatePaneDirection == direction, 'move from a shell to its neighbor')
+  assert(route('/bin/nvim', true, 'edge\n').ActivatePaneDirection == direction, 'move past a confirmed edge')
+  assert(route('/bin/nvim', true, 'forward\n').SendString == string.format('\027[%d;7u', key:byte()), 'preserve editor mappings')
+  assert(not route('/bin/nvim', true, 'moved\n'), 'do not repeat a successful editor move')
+  assert(not route('/bin/nvim', false, ''), 'an uncertain RPC must not replay the key or move pane focus')
+end
 
 local escape = string.char(27)
 
