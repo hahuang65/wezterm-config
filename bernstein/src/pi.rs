@@ -39,7 +39,7 @@ fn materialize(path: &Path, source: &str) -> io::Result<()> {
     Ok(())
 }
 
-// Cargo installs one executable. Keep its bundled adapters outside Pi discovery paths.
+// Keep the executable's bundled adapters outside Pi discovery paths.
 fn adapter(role: &str, source: &str) -> io::Result<PathBuf> {
     const SOCKET: &str = include_str!("../pi/socket.ts");
     const ACTIVITY: &str = include_str!("../pi/activity.ts");

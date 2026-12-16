@@ -14,6 +14,7 @@ package.preload.wezterm = function()
     action_callback = function(callback) return callback end,
     config_dir = arg[1]:match('^(.*)/') or '.',
     executable_dir = '/Applications/WezTerm.app/Contents/MacOS',
+    home_dir = '/test home',
     config_builder = function() return {} end,
     default_hyperlink_rules = function() return {} end,
     font_with_fallback = noop,
@@ -144,7 +145,7 @@ local invoked
 require('wezterm').run_child_process = function(args) invoked = args; return true, '', '' end
 active_workspace = 'example'
 ctrl_alt('b')({}, { pane_id = function() return 42 end })
-assert(invoked[#invoked] == 'bernstein' and active_workspace == 'Bernstein',
+assert(invoked[#invoked] == '/test home/.config/wezterm/bernstein-bin' and active_workspace == 'Bernstein',
   'open or reuse the coordinator before switching the GUI')
 
 -- Dispatch the configured directional bindings against handlers registered by a fresh load.

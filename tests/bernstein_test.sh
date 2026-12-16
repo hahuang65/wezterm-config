@@ -16,7 +16,7 @@ export calls listing='[{"workspace":"default","pane_id":1}]'
 output=$(sh -c 'exec bernstein')
 coordinator=("$HOME"/.cache/bernstein/*/coordinator.ts)
 [[ -f ${coordinator[0]} ]]
-grep -Fxq "spawn --new-window --workspace Bernstein --cwd $HOME -- pi --name Bernstein -e ${coordinator[0]}" "$calls"
+grep -Fxq "spawn --new-window --workspace Bernstein --cwd $HOME -- /usr/bin/env BERNSTEIN_EXECUTABLE=$1 pi --name Bernstein -e ${coordinator[0]}" "$calls"
 grep -Fxq "split-pane --pane-id 7 --right --percent 50 --cwd $HOME" "$calls"
 grep -Fxq 'activate-pane --pane-id 7' "$calls"
 [[ $output == $'\033]1337;SetUserVar=bernstein_focus=MQ==\a' ]]
