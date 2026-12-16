@@ -1,5 +1,14 @@
 #!/bin/sh
 
+set -eu
+: "${HOME:?HOME must be set}"
+CDPATH= cd -P "$(dirname "$0")"
+
+if ! cargo install --locked --path "$PWD/bernstein" --root "$HOME/.local"; then
+    echo 'install.sh: Bernstein installation failed. Check the Cargo error above and make sure a working Rust toolchain is on PATH.' >&2
+    exit 1
+fi
+
 mkdir -p "${HOME}/.config/wezterm"
 mkdir -p "${HOME}/.config/wezterm/colors"
 
