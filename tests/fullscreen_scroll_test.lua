@@ -129,7 +129,11 @@ assert(active_workspace == 'wezterm', 'choose a workspace without choosing a tab
 
 local function ctrl_alt(letter)
   for _, binding in ipairs(config.keys) do
-    if binding.mods == 'ALT|CTRL' and binding.key == letter then return binding.action end
+    if binding.mods == 'ALT|CTRL' and binding.key == letter then
+      local action = binding.action
+      if type(action) == 'table' then return assert(handlers[action.EmitEvent], 'missing key event handler') end
+      return action
+    end
   end
   error('missing Ctrl+Alt+' .. letter)
 end
@@ -142,6 +146,10 @@ ctrl_alt('b')({}, { pane_id = function() return 42 end })
 assert(invoked[#invoked] == 'bernstein' and active_workspace == 'Bernstein',
   'open or reuse the coordinator before switching the GUI')
 
+-- Dispatch the configured directional bindings against handlers registered by a fresh load.
+handlers = {}
+package.loaded.pane_navigation = nil
+require('pane_navigation')({}, focus)
 require('wezterm').procinfo = { pid = function() return 7 end,
   executable_path_for_pid = function() return '/bin/nvim' end }
 for key, direction in pairs({ h = 'Left', j = 'Down', k = 'Up', l = 'Right' }) do

@@ -77,12 +77,15 @@ return function(keys, focus_workspace)
   for key, direction in pairs(directions) do
     local move = wezterm.action { ActivatePaneDirection = direction }
     local send = wezterm.action.SendString(string.format('\027[%d;7u', key:byte()))
-    table.insert(keys, { key = key, mods = 'ALT|CTRL', action = wezterm.action_callback(function(window, pane)
+    -- WezTerm may dispatch this binding in a different Lua context from the one that built it.
+    local event = 'bernstein-navigate-' .. key
+    table.insert(keys, { key = key, mods = 'ALT|CTRL', action = wezterm.action { EmitEvent = event } })
+    wezterm.on(event, function(window, pane)
       local reply = navigate(window, pane, key)
       if reply ~= 'edge' and reply ~= 'forward' then return end
       if window:is_focused() and window:active_pane():pane_id() == pane:pane_id() then
         window:perform_action(reply == 'edge' and move or send, pane)
       end
-    end) })
+    end)
   end
 end
