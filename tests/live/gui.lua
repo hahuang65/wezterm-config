@@ -36,30 +36,42 @@ end
 if os.getenv('BERNSTEIN_TEST_NAVIGATION') then
   wezterm.on('gui-startup', function() wezterm.time.call_after(0.1, navigation_request) end)
 end
-wezterm.on('update-status', function(window, pane)
+local function picker_request()
+  wezterm.time.call_after(0.1, picker_request)
   local f = io.open(request)
   if not f then return end
-  local action = f:read('*l')
+  local action, win, id = f:read('*l'):match('^(%S+) (%d+) (%d+)$')
   f:close()
-  if action == 'open-picker' and wezterm.mux.get_active_workspace() == 'Bernstein' then
+  if not win or wezterm.mux.get_active_workspace() ~= 'Bernstein' then return end
+  local window = wezterm.mux.get_window(tonumber(win)):gui_window()
+  if not window or not window:is_focused() then return end
+  local pane = window:active_pane()
+  if not pane or pane:pane_id() ~= tonumber(id) then return end
+  if action == 'open-picker' then
     for _, key in ipairs(config.keys) do
       if key.mods == 'SUPER' and key.key == 'p' then
         os.remove(request)
-        -- Later status updates may run in another Lua context in this disposable GUI.
-        wezterm.GLOBAL.test_picker_origin = { window = window:window_id(), pane = pane:pane_id() }
         window:perform_action(key.action, pane)
         return
       end
     end
   elseif action == 'select-main' then
-    local origin = wezterm.GLOBAL.test_picker_origin
-    -- Drive the selector overlay, never the shell or Pi pane underneath it.
-    if not origin or window:window_id() ~= origin.window or pane:pane_id() == origin.pane then return end
     os.remove(request)
-    wezterm.GLOBAL.test_picker_origin = nil
     for key in ('main'):gmatch('.') do window:perform_action(wezterm.action.SendKey { key = key }, pane) end
     window:perform_action(wezterm.action.SendKey { key = 'Enter' }, pane)
-  elseif action == 'default' or action == 'quit' then
+  end
+end
+if os.getenv('BERNSTEIN_TEST_PICKER') then
+  -- A human can use Cmd+P and Enter even when no periodic status refresh is due.
+  config.status_update_interval = 60000
+  wezterm.on('gui-startup', function() wezterm.time.call_after(0.1, picker_request) end)
+end
+wezterm.on('update-status', function(window, pane)
+  local f = io.open(request)
+  if not f then return end
+  local action = f:read('*l')
+  f:close()
+  if action == 'default' or action == 'quit' then
     os.remove(request)
     if action == 'default' then
       wezterm.mux.set_active_workspace('default')

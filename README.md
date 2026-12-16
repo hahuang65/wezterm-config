@@ -72,6 +72,8 @@ Ordinary WezTerm startup does not connect to Bernstein.
 
 To open a Git checkout from a WezTerm shell, run `bernstein open <directory>`.
 This command uses `wt list --all --json` in that directory and requires WT (`wt`) and Neovim (`nvim`) on `PATH`.
+A freshly initialized local repository without a commit or remote opens on its current branch without changing Git or WT.
+This includes a primary checkout created with `git init --separate-git-dir`.
 A linked worktree opens as a tab in its originating project’s workspace, not as a separate workspace.
 The workspace uses WT’s project name, and the tab shows the branch without a leading `hh/`.
 For example, `hh/bernstein-roundtrip` appears as `bernstein-roundtrip` alongside `main` in the `wezterm` workspace.
@@ -79,8 +81,29 @@ For example, `hh/bernstein-roundtrip` appears as `bernstein-roundtrip` alongside
 A new checkout tab starts Pi on the left, with your shell above Neovim on the right, all in the checkout root.
 Bernstein requests equal columns and gives Neovim 75% of the right column’s rows when it creates the split.
 WezTerm controls the sizes after that.
-If the project workspace already has a tab with a leftmost pane at the checkout root, `open` focuses it and preserves its title, layout, and running programs.
+If the project workspace has a running checkout Pi, `open` focuses that pane even after you split the tab or move Pi away from the left edge.
+Without a live worker, `open` reuses a tab whose leftmost pane is at the checkout root, preserving its title, layout, and running programs.
 Bernstein checks the invoking GUI as well as the mux server, so a GUI-local shell tab stays local and shell-only.
+
+#### Open a project by asking Bernstein
+
+From the coordinator Pi, ask **“Open Atlas”** to switch to an existing Git checkout, or give a path such as `~/Downloads/Atlas`.
+Bernstein looks for an exact folder name or `wt.project` name under `~/.dotfiles` and `~/Projects` first, including nested project folders.
+It searches `~/Downloads` only after a complete search of both preferred locations finds no match.
+If the preferred search is incomplete, Bernstein shows any matches it found with a warning, or asks for an exact path.
+`~/Projects` and `~/Downloads` can themselves match as checkouts without hiding projects inside them.
+`~/.dotfiles` remains a container for its projects.
+Discovery skips hidden and symlinked child directories, except that it checks initialized dotfiles submodules registered under hidden paths.
+It continues into visible child directories to find independent projects inside other checkouts.
+For each matching project, WT lists its linked worktrees.
+An explicit path bypasses the name search and must point to the checkout root, not a directory inside it.
+
+With multiple matches, choose a branch and path in the coordinator before anything opens.
+If a directory cannot be searched or WT rejects a checkout, Bernstein shows the warning and asks before opening even a single remaining match.
+Canceling, finding no match, or selecting a checkout whose project name, root, or branch has changed leaves you in Bernstein.
+Asking again for the same checkout reuses its existing tab.
+This action does not initialize a directory, clone a repository, or send an assignment.
+Use a coordinator started by a build that includes the `bernstein_open` tool, with that `bernstein` executable on its `PATH`.
 
 #### Ask a checkout Pi to do work
 

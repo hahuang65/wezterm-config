@@ -13,7 +13,7 @@ case $1 in
   list) printf '%s\n' "$listing" ;;
   list-clients) printf '[]\n' ;;
   spawn) printf '7\n' ;;
-  split-pane) printf '8\n' ;;
+  split-pane) case " $* " in *' --top-level '*) printf '9\n' ;; *) printf '8\n' ;; esac ;;
   activate-pane|set-tab-title) ;;
   *) exit 1 ;;
 esac

@@ -45,11 +45,10 @@ focus=$(bernstein open "$checkout")
 grep -Fxq -- '--skip-config cli --no-auto-start list --format json' "$calls"
 worker=("$HOME"/.cache/bernstein/*/worker.ts)
 [[ -f ${worker[0]} ]]
-grep -Fxq "spawn --new-window --workspace example --cwd $checkout -- pi -e ${worker[0]}" "$calls"
-grep -Fxq "split-pane --pane-id 7 --right --percent 50 --cwd $checkout" "$calls"
-grep -Fxq "split-pane --pane-id 8 --bottom --percent 75 --cwd $checkout -- nvim" "$calls"
-grep -Fxq 'set-tab-title --pane-id 7 -- main' "$calls"
-grep -Fxq 'activate-pane --pane-id 7' "$calls"
+grep -Fxq "spawn --new-window --workspace example --cwd $checkout" "$calls"
+grep -Fxq "split-pane --pane-id 7 --bottom --percent 75 --cwd $checkout -- nvim" "$calls"
+grep -Fxq "split-pane --pane-id 7 --left --top-level --percent 50 --cwd $checkout -- pi -e ${worker[0]}" "$calls"
+grep -Fxq 'set-tab-title --pane-id 9 -- main' "$calls"
 [[ $focus == $'\033]1337;SetUserVar=bernstein_project=ZXhhbXBsZQ==\a' ]]
 
 # A linked checkout belongs to the existing project window, not a second workspace.
@@ -57,8 +56,12 @@ export branch=hh/feature
 listing='[{"workspace":"example","pane_id":4,"window_id":11,"tab_title":"main","cwd":"file:///somewhere/else","left_col":0}]'
 : > "$calls"
 bernstein open "$checkout" >/dev/null
-grep -Fxq "spawn --window-id 11 --cwd $checkout -- pi -e ${worker[0]}" "$calls"
-grep -Fxq 'set-tab-title --pane-id 7 -- feature' "$calls"
+grep -Fxq "spawn --window-id 11 --cwd $checkout" "$calls"
+grep -Fxq "split-pane --pane-id 7 --bottom --percent 75 --cwd $checkout -- nvim" "$calls"
+grep -Fxq "split-pane --pane-id 7 --left --top-level --percent 50 --cwd $checkout -- pi -e ${worker[0]}" "$calls"
+grep -Fxq 'set-tab-title --pane-id 9 -- feature' "$calls"
+# The last split already focuses Pi. Do not issue a competing focus request.
+[[ $(grep '^activate-pane ' "$calls") == 'activate-pane --pane-id 7' ]]
 
 file_url() {
   python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).absolute().as_uri())' "$1"

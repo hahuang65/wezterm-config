@@ -26,6 +26,14 @@ class Model(BaseHTTPRequestHandler):
             delta, reason = {'content': 'Worker reports branch ' + last['content'].strip() + '.'}, 'stop'
         elif last['role'] == 'tool':
             delta, reason = {'content': 'Received: ' + str(last['content'])}, 'stop'
+        elif last['role'] == 'user' and 'Open Atlas' in text:
+            tools = [tool['function']['name'] for tool in payload.get('tools', [])]
+            if 'bernstein_open' in tools:
+                call = {'index': 0, 'id': f'open-{len(messages)}', 'type': 'function', 'function': {
+                    'name': 'bernstein_open', 'arguments': json.dumps({'project': 'Atlas'})}}
+                delta, reason = {'tool_calls': [call]}, 'tool_calls'
+            else:
+                delta, reason = {'content': 'Open tool unavailable'}, 'stop'
         elif 'One more question' in text:
             self.server.overlap_started.set()
             self.server.release_overlap.wait(timeout=30)
