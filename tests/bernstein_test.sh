@@ -47,7 +47,8 @@ worker=("$HOME"/.cache/bernstein/*/worker.ts)
 [[ -f ${worker[0]} ]]
 grep -Fxq "spawn --new-window --workspace example --cwd $checkout" "$calls"
 grep -Fxq "split-pane --pane-id 7 --bottom --percent 75 --cwd $checkout -- nvim" "$calls"
-grep -Fxq "split-pane --pane-id 7 --left --top-level --percent 50 --cwd $checkout -- pi -e ${worker[0]}" "$calls"
+worker_split="split-pane --pane-id 7 --left --top-level --percent 50 --cwd $checkout -- /usr/bin/env BERNSTEIN_EXECUTABLE=$1 pi -e ${worker[0]}"
+grep -Fxq "$worker_split" "$calls"
 grep -Fxq 'set-tab-title --pane-id 9 -- main' "$calls"
 [[ $focus == $'\033]1337;SetUserVar=bernstein_project=ZXhhbXBsZQ==\a' ]]
 
@@ -58,7 +59,7 @@ listing='[{"workspace":"example","pane_id":4,"window_id":11,"tab_title":"main","
 bernstein open "$checkout" >/dev/null
 grep -Fxq "spawn --window-id 11 --cwd $checkout" "$calls"
 grep -Fxq "split-pane --pane-id 7 --bottom --percent 75 --cwd $checkout -- nvim" "$calls"
-grep -Fxq "split-pane --pane-id 7 --left --top-level --percent 50 --cwd $checkout -- pi -e ${worker[0]}" "$calls"
+grep -Fxq "$worker_split" "$calls"
 grep -Fxq 'set-tab-title --pane-id 9 -- feature' "$calls"
 # The last split already focuses Pi. Do not issue a competing focus request.
 [[ $(grep '^activate-pane ' "$calls") == 'activate-pane --pane-id 7' ]]

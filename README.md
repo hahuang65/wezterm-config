@@ -91,23 +91,63 @@ With multiple matches, choose a branch and path in the coordinator before anythi
 If a directory cannot be searched or WT rejects a checkout, Bernstein shows the warning and asks before opening even a single remaining match.
 Canceling, finding no match, or selecting a checkout whose project name, root, or branch has changed leaves you in Bernstein.
 Asking again for the same checkout reuses its existing tab.
-This action does not initialize a directory, clone a repository, or send an assignment.
+A plain open does not initialize a directory, clone a repository, or send an assignment.
+
+For a saved task, ask **“Resume `attachment-classifier` in its `synthetic-attachments` worktree.”**
+Bernstein uses WT to identify the task and its saved Pi conversation.
+If you ask for the only managed worktree, the primary checkout is not a candidate.
+If multiple tasks match, choose the checkout, not a terminal app.
+Bernstein reuses a matching live Bernstein worker or starts Pi in that worktree with the saved session file.
+If a backup `.jsonl` file beside the saved conversation has the same session ID, Bernstein refuses to start Pi rather than opening the backup.
+Move the backup outside the session directory and try again.
+After startup, Bernstein checks the Pi worker’s file and session ID before reporting success.
+If the new Pi cannot confirm the saved conversation, Bernstein reports its pane number and sends no work.
+The pane stays open for you to inspect or close.
+An explicit resume reports a missing or mismatched conversation instead of starting fresh.
+An ordinary open can start a new Pi when WT has no saved conversation for the task.
+If WT points to a missing file and there is no tab to reuse, Bernstein opens the shell and editor, reports the missing file, and leaves the binding unchanged.
 New coordinators invoke the executable that started them by its absolute path for both opening and assignment.
 Updating the checkout does not change the extension in a Pi process that is already running.
 
 #### Ask a checkout Pi to do work
 
-Open a checkout with `bernstein open <directory>`, return to Bernstein, and ask **“Have the `wezterm` checkout tell me which branch it’s on.”**
+Ask **“Fire up the `ai` workspace and investigate why this prompt produced these errors”** and include the prompt and errors.
+If you name an existing task or give an exact linked checkout path, Bernstein works there instead of choosing a sibling.
+Otherwise, the coordinator compares your request with existing worktree names in the project.
+When a name suggests related work, you can reuse that worktree, create a new one, or cancel without dispatching anything.
+If none looks related, Bernstein runs `wt new` with a descriptive name without prompting you.
+A dirty primary checkout or WT error stops creation; Bernstein does not stash changes or fall back to `main`.
+It opens the task checkout in a WezTerm tab and sends the investigation directly to its Pi once.
+If the branch or saved conversation changes while Pi starts, Bernstein stops before sending the work.
+The receiving worker also checks the selection before it queues the assignment.
+For a task Bernstein creates, the worker binds its session to WT before accepting the first assignment.
+If you cancel before first delivery, the new worktree can remain without a WT-saved conversation.
+A later assignment can use that checkout, but it does not claim or replace a WT binding.
+You do not type `/wt` or paste the prompt into a pane.
+You see the working Pi, and its reply also goes back to the coordinator.
+A checkout clarification selects the destination without dropping the task.
+
+For a background assignment instead, open a checkout with `bernstein open <directory>`, return to Bernstein, and ask **“Have the `wezterm` checkout tell me which branch it’s on.”**
 Use your WT project name in place of `wezterm`.
 If several checkouts are open for that project, choose a path in the coordinator before it sends anything.
+If two or more Pi conversations share that path, choose one by pane number and Pi session ID.
+Canceling the picker sends nothing.
+A worker that cannot confirm its identity cannot receive a background assignment from this coordinator.
 A busy Pi finishes its current work before taking the labeled assignment as a follow-up.
 Bernstein waits for that assignment’s ordinary reply and shows it with the checkout label without switching tabs.
 
-The coordinator and worker must have been started by an assignment-capable Bernstein build.
+Start the coordinator and worker with the same Bernstein build before assigning work.
+If an older worker cannot confirm its conversation, Bernstein stops rather than sending the assignment unchecked.
 It loads its bundled Pi extensions only in the panes it creates, not in your global Pi configuration.
-It does not retrofit existing Pi processes, start a replacement worker, or type commands into a shell-only tab.
+A background assignment does not start a replacement worker or type commands into a shell-only tab.
+Opening with work can create a Bernstein checkout tab when there is no Bernstein worker to receive it.
+For explicit resume, the worker must support confirming its session file; Bernstein does not retrofit running Pi processes.
 The worker keeps its existing conversation and tools.
 Assignments use a private local socket, with one outstanding request and no persisted job queue.
+Bernstein records a dispatch attempt in the coordinator’s Pi session before sending it.
+Each user message can send at most one assignment, whether visible or in the background.
+A repeated tool call cannot send it again or create a retry worktree, even if the reply was lost.
+To try again deliberately, ask Bernstein in a new message.
 Press Escape to stop waiting in the coordinator.
 This does not recall a sent assignment or free its slot: Bernstein refuses another assignment until the worker settles or its session ends.
 

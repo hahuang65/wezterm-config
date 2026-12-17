@@ -79,6 +79,55 @@ def check_prompt_open(test):
     test.assertEqual(open_atlas(test, pane, transcript, permanent), second)
 
 
+def check_open_with_work(test, *, related=False, choose_new=False):
+    root = Path(test.env['HOME']) / 'Projects/Atlas'
+    subprocess.run(['git', 'init', '-q', '-b', 'main', str(root)], env=test.env, check=True)
+    subprocess.run(['git', '-C', root, 'config', 'wt.initials', 'fx'], env=test.env, check=True)
+    subprocess.run(['git', '-C', root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'seed', '--allow-empty'], env=test.env, check=True)
+    existing = ['theme-colors'] + (['coordinator-diagnostics'] if related else [])
+    for task in existing:
+        subprocess.run(['wt', 'new', task, '--local', '--json'], cwd=root, env=test.env, check=True, capture_output=True)
+    pane, transcript = coordinator(test)
+    def investigate():
+        offset = transcript.stat().st_size
+        prompt(test, pane, 'Fire up Atlas and investigate ERR_DEMO from the original prompt')
+        return offset
+    def offered():
+        text = test.cli('get-text', '--pane-id', str(pane))
+        if 'Use a related worktree' not in text:
+            return False
+        test.assertIn('coordinator-diagnostics', text)
+        test.assertIn('Create a new worktree', text)
+        test.assertNotIn('theme-colors —', text)
+        return True
+    offset = investigate()
+    if related:
+        wait_for('related task or new worktree', offered)
+        test.cli('send-text', '--no-paste', '--pane-id', str(pane), '--', '\x1b')
+        test.assertIn('Canceled', response(transcript, offset))
+        test.assertFalse(any(p['workspace'] == 'Atlas' for p in test.list_panes(server=True)))
+        offset = investigate()
+        wait_for('related task offered again', offered)
+        test.cli('send-text', '--no-paste', '--pane-id', str(pane), '--', '\x1b[B\r' if choose_new else '\r')
+    reply = response(transcript, offset)
+    test.assertIn('I received ERR_DEMO in the checkout.', reply)
+    trees = json.loads(subprocess.check_output(['wt', 'list', '--json'], cwd=root, env=test.env))['worktrees']
+    destination = 'coordinator-diagnostics' if related and not choose_new else 'investigate-prompt-errors'
+    test.assertEqual({t['task'] for t in trees if t['managed']}, {*existing, destination})
+    task = Path(next(t['path'] for t in trees if t['task'] == destination))
+    _, _, worker, _, session = visible_checkout(test, task)
+    if destination not in existing:
+        bound = json.loads(subprocess.check_output(['wt', 'session', 'inspect', destination, '--harness', 'pi'], cwd=task, env=test.env))
+        test.assertIsNotNone(bound['conversation'], 'newly delegated work must be resumable')
+        header = json.loads(Path(bound['conversation']).read_text().splitlines()[0])
+        test.assertEqual((header['id'], Path(header['cwd'])), (session, task))
+    test.assertFalse(any(p['workspace'] == 'Atlas' and p['cwd'] == root.as_uri() for p in test.list_panes(server=True)))
+    messages = [json.loads(line)['value'] for line in (test.root / f'events-{worker}').read_text().splitlines()]
+    assignments = [m['content'] for m in messages if isinstance(m, dict) and m.get('customType') == 'bernstein-assignment']
+    test.assertEqual(assignments, ['Assignment from Bernstein:\nInvestigate ERR_DEMO from the original prompt'])
+
+
 def check_reopen_rearranged_worker(test):
     home = Path(test.env['HOME'])
     root = home / 'Projects/Atlas'

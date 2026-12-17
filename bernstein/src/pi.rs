@@ -45,13 +45,17 @@ fn adapter(role: &str, source: &str) -> io::Result<PathBuf> {
     const ACTIVITY: &str = include_str!("../pi/activity.ts");
     let home = env::var_os("HOME").ok_or_else(|| io::Error::other("HOME is not set"))?;
     let mut version = DefaultHasher::new();
-    (SOCKET, ACTIVITY, source).hash(&mut version);
+    let tasks = (role == "coordinator.ts").then_some(include_str!("../pi/task.ts"));
+    (SOCKET, ACTIVITY, tasks, source).hash(&mut version);
     let dir = PathBuf::from(home)
         .join(".cache/bernstein")
         .join(format!("{:016x}", version.finish()));
     DirBuilder::new().recursive(true).mode(0o700).create(&dir)?;
     materialize(&dir.join("socket.ts"), SOCKET)?;
     materialize(&dir.join("activity.ts"), ACTIVITY)?;
+    if let Some(tasks) = tasks {
+        materialize(&dir.join("task.ts"), tasks)?;
+    }
     let path = dir.join(role);
     materialize(&path, source)?;
     Ok(path)

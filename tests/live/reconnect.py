@@ -23,7 +23,8 @@ from checkout_view import checkout_roles, pane_summary, proportions_ready
 from coordinator_marker import MARKER_COMMAND, marker_input_visible
 from tab_picker import check_picker_activity, check_tab_picker
 from navigation_case import check_jump, check_editor_navigation, check_unclean_editor_exit
-from prompt_open import check_prompt_open, check_prompt_open_choice, check_reopen_rearranged_worker
+from resume_case import check_explicit_linked, check_alias_replay, check_cross_route_replay, check_dispatch_replay, check_missing_file_navigation, check_named_task_by_path, check_unconfirmed_assignment, check_reserved_project, check_resume, check_retry_first_binding, check_stale_startup
+from prompt_open import check_open_with_work, check_prompt_open, check_prompt_open_choice, check_reopen_rearranged_worker
 from observations import ReadinessTimeout, require_frontmost, wait_for
 
 
@@ -351,6 +352,48 @@ class ReconnectTest(unittest.TestCase):
 
     def test_reopen_rearranged_worker(self):
         check_reopen_rearranged_worker(self)
+
+    def test_alias_replay_does_not_create_another_worktree(self):
+        check_alias_replay(self)
+
+    def test_retry_leaves_existing_unbound_task_unbound(self):
+        check_retry_first_binding(self)
+
+    def test_stale_selection_at_worker_startup(self):
+        check_stale_startup(self)
+
+    def test_background_reply_loss_does_not_replay_as_visible_work(self):
+        check_cross_route_replay(self)
+
+    def test_dispatch_replay(self):
+        check_dispatch_replay(self)
+
+    def test_unconfirmed_pi_does_not_receive_work(self):
+        check_unconfirmed_assignment(self)
+
+    def test_ordinary_open_with_deleted_pi_file(self):
+        check_missing_file_navigation(self)
+
+    def test_named_assignment_and_resume_from_primary_path(self):
+        check_named_task_by_path(self)
+
+    def test_resume_saved_checkout_pi(self):
+        check_resume(self)
+
+    def test_explicit_linked_checkout_receives_work(self):
+        check_explicit_linked(self)
+
+    def test_reserved_project_cannot_create_a_task(self):
+        check_reserved_project(self)
+
+    def test_open_with_work(self):
+        check_open_with_work(self)
+
+    def test_related_worktree_choice(self):
+        check_open_with_work(self, related=True)
+
+    def test_new_instead_of_related_worktree(self):
+        check_open_with_work(self, related=True, choose_new=True)
 
     def test_prompt_open_prefers_permanent_clone(self):
         check_prompt_open(self)
