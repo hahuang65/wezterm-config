@@ -36,7 +36,6 @@ class LinkedConfigTest(unittest.TestCase):
             self.assertNotIn(navigation, old.stdout)
             self.assertIn('install.sh', old.stderr)
             install_in_test_home(ROOT, env)
-            self.assertFalse((home / '.local/bin/bernstein').exists(), 'do not install a shell command')
             self.assertFalse((home / 'data/nvim').exists(), 'WezTerm installation must not install editor plugins')
             updated = keys()
             self.assertIn(picker, updated.stdout, updated.stderr)

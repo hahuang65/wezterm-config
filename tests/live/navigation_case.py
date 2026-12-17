@@ -1,5 +1,4 @@
 """Exercise the configured key actions in an actual GUI and local mux."""
-from pathlib import Path
 import shlex
 import shutil
 import subprocess
@@ -25,20 +24,12 @@ def focused(test, pane):
 
 
 def start_navigation_gui(test, *, gui_path=None):
-    install_in_test_home(Path(__file__).resolve().parents[2], test.env)
     test.env['BERNSTEIN_TEST_NAVIGATION'] = '1'
     test.start_gui(gui_path=gui_path)
 
 
-def obsolete_bernstein_path(test):
-    obsolete = test.root / 'old-bin'
-    obsolete.mkdir()
-    (obsolete / 'bernstein').symlink_to('/usr/bin/false')
-    return f"{obsolete}:{test.env['PATH']}"
-
-
 def check_jump(test):
-    start_navigation_gui(test, gui_path=obsolete_bernstein_path(test))
+    start_navigation_gui(test)
     press(test, test.origin, 'b')
     test.wait_workspace('Bernstein')
     left, shell = test.gui_layout()
@@ -50,7 +41,8 @@ def check_jump(test):
     test.assertEqual(test.identity(), identity)
 
 
-def check_unclean_editor_exit(test):
+def check_unclean_editor_exit(test, root):
+    install_in_test_home(root, test.env)
     start_navigation_gui(test)
     press(test, test.origin, 'b')
     test.wait_workspace('Bernstein')
@@ -100,7 +92,8 @@ def check_mode_passthrough(test, editor, nvim):
         wait_for('editor normal mode', lambda: nvim('--remote-expr', 'mode()') == 'n')
 
 
-def check_editor_navigation(test):
+def check_editor_navigation(test, root):
+    install_in_test_home(root, test.env)
     socket = test.root / 'editor.sock'
     test.env['NVIM_LISTEN_ADDRESS'] = str(socket)
     # A Dock-launched GUI need not inherit the interactive shell's PATH.

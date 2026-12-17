@@ -67,11 +67,9 @@ end
 return function(keys, focus_workspace)
   table.insert(keys, { key = 'b', mods = 'ALT|CTRL', action = wezterm.action_callback(function(window, pane)
     -- GUI children do not inherit the active pane's environment. Run the launcher, not shell input.
-    local launcher = wezterm.home_dir .. '/.config/wezterm/bernstein-bin'
-    local ok, _, err = wezterm.run_child_process { '/usr/bin/env', 'WEZTERM_PANE=' .. pane:pane_id(),
-      'PATH=' .. wezterm.executable_dir .. ':' .. (os.getenv('PATH') or '/usr/bin:/bin'), launcher }
+    local ok, _, err = wezterm.run_child_process { 'env', 'WEZTERM_PANE=' .. pane:pane_id(), 'bernstein' }
     if not ok then
-      window:toast_notification('Bernstein', err ~= '' and err or 'Could not start Bernstein. Run ./install.sh.')
+      window:toast_notification('Bernstein', err ~= '' and err or 'Could not start bernstein on the GUI PATH')
       return
     end
     focus_workspace(window, pane, 'bernstein_focus', '1')

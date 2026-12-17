@@ -6,13 +6,13 @@ from urllib.parse import urlsplit, unquote
 
 from assignment_case import prompt
 from assignment_model import configure_model
-from navigation_case import obsolete_bernstein_path, press, start_navigation_gui
+from navigation_case import press, start_navigation_gui
 from observations import wait_for
 
 
 def coordinator(test):
     configure_model(test)
-    start_navigation_gui(test, gui_path=obsolete_bernstein_path(test))
+    start_navigation_gui(test)
     press(test, test.origin, 'b')
     test.wait_workspace('Bernstein')
     pane = test.gui_layout()[0]['pane_id']

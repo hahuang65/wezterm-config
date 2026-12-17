@@ -359,10 +359,10 @@ class ReconnectTest(unittest.TestCase):
         check_jump(self)
 
     def test_navigation_after_editor_exits_without_cleanup(self):
-        check_unclean_editor_exit(self)
+        check_unclean_editor_exit(self, ROOT)
 
     def test_editor_navigation_shortcuts(self):
-        check_editor_navigation(self)
+        check_editor_navigation(self, ROOT)
 
     def test_picker_marks_a_working_pi(self):
         check_picker_activity(self)

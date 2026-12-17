@@ -42,16 +42,11 @@ fn home() -> io::Result<std::path::PathBuf> {
 
 fn create_workspace() -> Result<u64, Box<dyn std::error::Error>> {
     let home = home()?;
-    // The mux may already be running with a different PATH from this launcher.
-    let mut executable = std::ffi::OsString::from("BERNSTEIN_EXECUTABLE=");
-    executable.push(env::current_exe()?);
     let spawned = output(
         mux()
             .args(["spawn", "--new-window", "--workspace", WORKSPACE, "--cwd"])
             .arg(&home)
-            .args(["--", "/usr/bin/env"])
-            .arg(executable)
-            .args(["pi", "--name", WORKSPACE, "-e"])
+            .args(["--", "pi", "--name", WORKSPACE, "-e"])
             .arg(pi::coordinator()?),
     )?;
     let pane_id = std::str::from_utf8(&spawned)?.trim().parse::<u64>()?;

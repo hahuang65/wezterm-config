@@ -5,10 +5,9 @@ I will do my best to comment the configuration file. Feel free to crib/steal thi
 
 ## Usage
 
-Run `./install.sh` to build Bernstein in this checkout and link the WezTerm configuration files.
-The installer uses `rustc` and `cargo` from your `PATH` to build `bernstein/target/<host>/release/bernstein`.
-It links `~/.config/wezterm/bernstein-bin` to that executable without creating, replacing, or removing `~/.local/bin/bernstein`.
-Rerun `./install.sh` after updating or moving the checkout.
+Run `./install.sh` from this repository to install Bernstein at `~/.local/bin/bernstein` and link the WezTerm configuration files.
+The installer uses `cargo` from your `PATH` and requires a working Rust toolchain.
+After updating the checkout, rerun `./install.sh` to refresh the executable and configuration links.
 
 ### Switch to an open workspace or tab
 
@@ -38,13 +37,23 @@ The RPC client uses Neovim 0.10+ in Lua script mode with user configuration disa
 
 ### Bernstein
 
-Press **Ctrl+Alt+b** to open or return to Bernstein without typing into the current pane.
-The shortcut runs `~/.config/wezterm/bernstein-bin` directly.
-You can run that same path from an interactive WezTerm shell; no `PATH` change is needed.
-In the examples below, `bernstein` stands for `~/.config/wezterm/bernstein-bin`, not an older command on your `PATH`.
+`./install.sh` installs Bernstein but does not start it.
+Include `~/.local/bin` on the `PATH` used by your shell and Pi, then run `command -v bernstein` to check that the shell can find it.
+If you previously sourced `bernstein.sh` from your shell startup file, remove that line and start a fresh shell.
 
-To try a development build instead, run `binary=$(python3 -B tests/live/build_binary.py) && "$binary"` from the repository root in WezTerm.
-A coordinator started by that build uses the same executable for its tools.
+To try a worktree build without installing it, run these commands from the repository root in a shell using this WezTerm config:
+
+```sh
+binary=$(python3 -B tests/live/build_binary.py) && export PATH="${binary%/*}:$PATH"
+```
+
+The helper builds Bernstein with Cargo and prints the executable path Cargo reports.
+Use a native target so the executable can run on this machine.
+Start Pi from that shell to give its shell tool the same executable.
+
+Press **Ctrl+Alt+b** to open or return to Bernstein without typing into the current pane.
+The `bernstein` executable must be on the WezTerm GUI’s `PATH` for this shortcut.
+From an interactive WezTerm shell, you can also run `bernstein` with no arguments.
 The first invocation opens a `Bernstein` workspace with one tab: Pi on the left and your default shell on the right, both in your home directory.
 Later invocations return to the oldest surviving pane in that workspace (normally the coordinator) without creating more panes.
 Reserve the workspace name `Bernstein` for this command.
@@ -56,7 +65,7 @@ Pi’s shell tool captures that output: it can invoke the launcher, but you shou
 The invoking GUI uses WezTerm’s built-in `cli proxy` to display the workspace so input and pane updates can flow at the same time.
 Ordinary WezTerm startup does not connect to Bernstein.
 
-If an existing GUI still shows two blank panes after updating, run `wezterm start --always-new-process` from a working shell, then press **Ctrl+Alt+b** in the new window.
+If an existing GUI still shows two blank panes after updating, run `wezterm start --always-new-process` from a working shell, then type `bernstein` in the new window.
 WezTerm keeps previously registered connections on config reload; a fresh GUI uses the new connection settings without restarting Pi or the mux server.
 
 To open a Git checkout from a WezTerm shell, run `bernstein open <directory>`.
@@ -92,8 +101,7 @@ If a directory cannot be searched or WT rejects a checkout, Bernstein shows the 
 Canceling, finding no match, or selecting a checkout whose project name, root, or branch has changed leaves you in Bernstein.
 Asking again for the same checkout reuses its existing tab.
 This action does not initialize a directory, clone a repository, or send an assignment.
-New coordinators invoke the executable that started them by its absolute path for both opening and assignment.
-Updating the checkout does not change the extension in a Pi process that is already running.
+Use a coordinator started by a build that includes the `bernstein_open` tool, with that `bernstein` executable on its `PATH`.
 
 #### Ask a checkout Pi to do work
 

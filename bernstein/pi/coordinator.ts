@@ -3,14 +3,7 @@ import { publishActivity } from './activity.ts';
 import { maxBytes, socketPath } from './socket.ts';
 import { request } from 'node:http';
 import { connect } from 'node:net';
-import { isAbsolute } from 'node:path';
 import { Type } from 'typebox';
-
-function launcher(): string {
-  const path = process.env.BERNSTEIN_EXECUTABLE;
-  if (!path || !isAbsolute(path)) throw new Error('Start this coordinator with the built Bernstein executable.');
-  return path;
-}
 
 function noListener(error: NodeJS.ErrnoException) {
   return error.code === 'ENOENT' || error.code === 'ECONNREFUSED';
@@ -86,7 +79,7 @@ function registerOpen(pi: ExtensionAPI) {
     async execute(_id, { project }, signal, _onUpdate, ctx) {
       if (ctx.mode !== 'tui' || !process.stdout.isTTY) throw new Error('Opening a project needs an interactive Bernstein pane');
       const run = async (args: string[]) => {
-        const result = await pi.exec(launcher(), args, { signal, timeout: 15000, maxBuffer: 1024 * 1024 });
+        const result = await pi.exec('bernstein', args, { signal, timeout: 15000, maxBuffer: 1024 * 1024 });
         if (result.code !== 0 || result.truncated) throw new Error(result.stderr || 'Bernstein command failed');
         return result.stdout;
       };
@@ -130,7 +123,7 @@ export default function (pi: ExtensionAPI) {
       waiting = true;
       let delivery: Promise<string> | undefined;
       try {
-        const result = await pi.exec(launcher(), ['targets', project], { signal, timeout: 5000, maxBuffer: 1024 * 1024 });
+        const result = await pi.exec('bernstein', ['targets', project], { signal, timeout: 5000, maxBuffer: 1024 * 1024 });
         if (result.code || result.truncated) throw new Error(result.stderr || 'Could not list open checkouts');
         const targets: Record<string, number[]> = JSON.parse(result.stdout);
         const roots = Object.keys(targets);
