@@ -27,7 +27,7 @@ local directions = { h = 'Left', j = 'Down', k = 'Up', l = 'Right' }
 local function foreground(pane)
   local domain, gui = pane:get_domain_name(), wezterm.procinfo.pid()
   local tty
-  if domain == 'bernstein-client' or domain == 'unix' then
+  if domain == 'unix' then
     tty = server_tty(gui)
     if not tty then return 'blocked' end
   else
@@ -64,21 +64,12 @@ local function navigate(window, pane, key)
   return ok and reply:match('^%s*(%a+)%s*$') or 'blocked'
 end
 
-return function(keys, focus_workspace)
-  table.insert(keys, { key = 'b', mods = 'ALT|CTRL', action = wezterm.action_callback(function(window, pane)
-    -- GUI children do not inherit the active pane's environment. Run the launcher, not shell input.
-    local ok, _, err = wezterm.run_child_process { 'env', 'WEZTERM_PANE=' .. pane:pane_id(), 'bernstein' }
-    if not ok then
-      window:toast_notification('Bernstein', err ~= '' and err or 'Could not start bernstein on the GUI PATH')
-      return
-    end
-    focus_workspace(window, pane, 'bernstein_focus', '1')
-  end) })
+return function(keys)
   for key, direction in pairs(directions) do
     local move = wezterm.action { ActivatePaneDirection = direction }
     local send = wezterm.action.SendString(string.format('\027[%d;7u', key:byte()))
     -- WezTerm may dispatch this binding in a different Lua context from the one that built it.
-    local event = 'bernstein-navigate-' .. key
+    local event = 'navigate-pane-' .. key
     table.insert(keys, { key = key, mods = 'ALT|CTRL', action = wezterm.action { EmitEvent = event } })
     wezterm.on(event, function(window, pane)
       local reply = navigate(window, pane, key)

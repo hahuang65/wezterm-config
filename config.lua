@@ -196,33 +196,9 @@ end)
 -- `use_dead_keys = true` should fix it.
 local config = wezterm.config_builder()
 package.path = wezterm.config_dir .. "/?.lua;" .. package.path
--- Both clients use the standard local socket. Only an explicit connection can start the server.
 if wezterm.gui then
-  config.unix_domains = {
-    { name = "unix" },
-    { name = "bernstein-client", no_serve_automatically = true },
-  }
+  config.unix_domains = { { name = "unix" } }
 end
-local function focus_workspace(_, _, name, value)
-  local target
-  if name == "bernstein_focus" and value == "1" then target = "Bernstein"
-  elseif name == "bernstein_project" or name == "bernstein_visible_project" then target = value
-  else return end
-  if name ~= "bernstein_visible_project" then
-    local domain = wezterm.mux.get_domain("bernstein-client")
-    -- The launcher already selected the checkout pane on this server.
-    if name == "bernstein_project" and wezterm.mux.get_active_workspace() == target
-      and domain:state() == "Attached" then return end
-    domain:attach()
-  end
-  for _, workspace in ipairs(wezterm.mux.get_workspace_names()) do
-    if workspace == target then
-      wezterm.mux.set_active_workspace(workspace)
-      return
-    end
-  end
-end
-wezterm.on("user-var-changed", focus_workspace)
 
 local function scroll_or_send_key(key, pages)
   local scroll = wezterm.action.ScrollByPage(pages)
@@ -263,7 +239,6 @@ config.color_scheme = "Catppuccin Mocha"
 config.scrollback_lines = 10000
 config.window_close_confirmation = "NeverPrompt"
 config.keys = {
-  { key = "p", mods = "SUPER", action = wezterm.action_callback(require("tab_picker")) },
   -- Open scrollback in nvim
   { key = "E", mods = "SHIFT|CTRL", action = wezterm.action({ EmitEvent = "trigger-nvim-with-scrollback" }) },
   -- search for things that look like git hashes
@@ -388,9 +363,9 @@ config.keys = {
   { key = "Enter", mods = "SHIFT", action = wezterm.action({ SendString = "\x1b[13;2u" }) },
 }
 if package.searchpath('pane_navigation', package.path) then
-  require('pane_navigation')(config.keys, focus_workspace)
+  require('pane_navigation')(config.keys)
 else
-  wezterm.log_warn('Run ./install.sh from the WezTerm config repository to enable the Ctrl+Alt shortcuts.')
+  wezterm.log_warn('Run ./install.sh from the WezTerm config repository to enable pane navigation.')
 end
 config.hyperlink_rules = hyperlink_rules
 config.initial_cols = 160
