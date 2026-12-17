@@ -34,14 +34,8 @@ fn output(cmd: &mut Command) -> io::Result<Vec<u8>> {
     Ok(result.stdout)
 }
 
-fn home() -> io::Result<std::path::PathBuf> {
-    env::var_os("HOME")
-        .map(Into::into)
-        .ok_or_else(|| io::Error::other("HOME is not set"))
-}
-
 fn create_workspace() -> Result<u64, Box<dyn std::error::Error>> {
-    let home = home()?;
+    let home = env::var_os("HOME").ok_or("HOME is not set")?;
     let spawned = output(
         mux()
             .args(["spawn", "--new-window", "--workspace", WORKSPACE, "--cwd"])
@@ -84,7 +78,7 @@ fn coordinator() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    const USAGE: &str = "Usage (in a WezTerm pane): bernstein | bernstein open <directory> | bernstein checkouts <project-or-path>";
+    const USAGE: &str = "Usage (in a WezTerm pane): bernstein | bernstein open <directory>";
     let args: Vec<_> = env::args_os().skip(1).collect();
     if env::var_os("WEZTERM_PANE").is_none_or(|v| v.is_empty()) {
         return Err(USAGE.into());
@@ -92,14 +86,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     match args.as_slice() {
         [] => coordinator(),
         [cmd, directory] if cmd == "open" => project::open(directory.as_ref()),
-        [cmd, path, branch, project] if cmd == "open-choice" => project::open_choice(
-            path.as_ref(),
-            branch.to_str().ok_or("invalid branch")?,
-            project.to_str().ok_or("invalid project")?,
-        ),
-        [cmd, query] if cmd == "checkouts" => {
-            project::choices(query.to_str().ok_or("invalid project or path")?)
-        }
         [cmd, project] if cmd == "targets" => {
             project::targets(project.to_str().ok_or("invalid project name")?)
         }

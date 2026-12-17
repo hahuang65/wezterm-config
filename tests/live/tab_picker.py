@@ -5,7 +5,6 @@ from observations import wait_for
 
 
 def check_tab_picker(test):
-    test.env['BERNSTEIN_TEST_PICKER'] = '1'
     primary = test.primary_checkout()
     test.start_gui()
     test.open_checkout(primary)
@@ -25,20 +24,9 @@ def check_tab_picker(test):
         return {(p['tab_id'], p['pane_id']) for p in test.list_panes(server=True)}
 
     before = server_ids()
-    coordinator = test.gui_layout()[0]
-    def selector_pane():
-        client = test.gui_client()
-        pane = client.get('focused_pane_id')
-        if client.get('workspace') != 'Bernstein' or pane is None or pane in normal_panes:
-            return None
-        screen = test.cli('get-text', '--pane-id', str(pane))
-        if 'Fuzzy matching:' in screen and 'example / main' in screen:
-            return pane
-
-    normal_panes = {p['pane_id'] for p in test.list_panes()}
-    test.action(f"open-picker {coordinator['window_id']} {coordinator['pane_id']}")
-    overlay = wait_for('focused native selector listing example / main', selector_pane)
-    test.action(f"select-main {coordinator['window_id']} {overlay}")
+    test.action('open-picker')
+    wait_for('Cmd+P invoked in Bernstein', lambda: not (test.root / 'gui-action').exists())
+    test.action('select-main')
     test.assertEqual(test.checkout_processes(test.project_tab('main'), primary), original)
     test.assertEqual(server_ids(), before)
 

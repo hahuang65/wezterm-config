@@ -1,14 +1,12 @@
 """Build the launcher and exercise it in a disposable macOS desktop session."""
 
 from contextlib import contextmanager
-import errno
 import json
 import os
 from pathlib import Path
 import shlex
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -22,7 +20,6 @@ from checkout_view import checkout_roles, pane_summary, proportions_ready
 from coordinator_marker import MARKER_COMMAND, marker_input_visible
 from tab_picker import check_picker_activity, check_tab_picker
 from navigation_case import check_jump, check_editor_navigation, check_unclean_editor_exit
-from prompt_open import check_prompt_open, check_prompt_open_choice, check_reopen_rearranged_worker
 from observations import ReadinessTimeout, require_frontmost, wait_for
 
 
@@ -279,31 +276,6 @@ class ReconnectTest(unittest.TestCase):
         with self.checkout_step('Verify the GUI stayed in its original workspace'):
             self.assertEqual(self.gui_client().get('workspace'), 'default')
 
-    def leave_stale_socket(self):
-        self.assertFalse(self.server_socket.exists())
-        with socket.socket(socket.AF_UNIX) as stale:
-            stale.bind(str(self.server_socket))
-        self.assertTrue(self.server_socket.is_socket())
-
-    def test_open_recovers_stale_server_socket(self):
-        primary = self.primary_checkout()
-        self.start_gui()
-        self.leave_stale_socket()
-        self.open_checkout(primary)
-        self.checkout_processes(self.project_tab('main'), primary)
-
-    def test_gui_local_reuse_does_not_restart_stale_mux(self):
-        primary = self.primary_checkout()
-        self.start_gui()
-        local = int(self.cli('spawn', '--domain-name', 'local', '--new-window', '--workspace', 'example',
-                             '--cwd', str(primary)))
-        self.leave_stale_socket()
-        self.open_checkout(primary)
-        self.wait_workspace('example')
-        self.assertEqual(self.gui_client().get('focused_pane_id'), local)
-        with socket.socket(socket.AF_UNIX) as probe:
-            self.assertEqual(probe.connect_ex(str(self.server_socket)), errno.ECONNREFUSED)
-
     def test_failed_checkout_command_reports_exit_status(self):
         primary = self.primary_checkout()
         subprocess.run(['git', '-C', str(primary), 'config', 'wt.project', 'Bernstein'], env=self.env, check=True)
@@ -344,15 +316,6 @@ class ReconnectTest(unittest.TestCase):
 
     def test_choose_checkout_before_assignment(self):
         check_assignment(self, ambiguous=True)
-
-    def test_prompt_open_ambiguous_choice_and_cancel(self):
-        check_prompt_open_choice(self)
-
-    def test_reopen_rearranged_worker(self):
-        check_reopen_rearranged_worker(self)
-
-    def test_prompt_open_prefers_permanent_clone(self):
-        check_prompt_open(self)
 
     def test_coordinator_shortcut(self):
         check_jump(self)

@@ -69,48 +69,8 @@ function askWorker(pane: number, root: string, assignment: string) {
   });
 }
 
-function registerOpen(pi: ExtensionAPI) {
-  pi.registerTool({
-    name: 'bernstein_open', label: 'Open checkout', exposure: 'model-only',
-    description: 'Open or focus an existing Git checkout in the visible WezTerm GUI. Accept a project name or an explicit checkout path.',
-    promptSnippet: 'Open an existing local project by name or checkout path',
-    promptGuidelines: ['Use bernstein_open for an explicit request to open a project. Pass the requested name or path. Do not retry a canceled choice or use this tool for background assignments.'],
-    parameters: Type.Object({ project: Type.String({ minLength: 1 }) }),
-    async execute(_id, { project }, signal, _onUpdate, ctx) {
-      if (ctx.mode !== 'tui' || !process.stdout.isTTY) throw new Error('Opening a project needs an interactive Bernstein pane');
-      const run = async (args: string[]) => {
-        const result = await pi.exec('bernstein', args, { signal, timeout: 15000, maxBuffer: 1024 * 1024 });
-        if (result.code !== 0 || result.truncated) throw new Error(result.stderr || 'Bernstein command failed');
-        return result.stdout;
-      };
-      const { checkouts: rows, warnings }: { checkouts: {path: string; branch: string; project: string}[]; warnings: string[] } =
-        JSON.parse(await run(['checkouts', project]));
-      const warning = warnings.length ? `Search incomplete:\n${warnings.join('\n')}` : '';
-      if (!rows.length) {
-        throw new Error(`${warning || `No matching Git checkout for ${project}.`}\nTry an explicit path.`);
-      }
-      let row = rows[0];
-      if (rows.length > 1 || warning) {
-        const labels = rows.map(({ path, branch }) => `${branch || 'detached'} — ${path}`);
-        const selected = await ctx.ui.select([warning, 'Which checkout should Bernstein open?'].filter(Boolean).join('\n'), labels, { signal });
-        if (selected === undefined) throw new Error('No checkout opened');
-        row = rows[labels.indexOf(selected)];
-      }
-      if (signal?.aborted) throw new Error('No checkout opened');
-      const focus = await run(['open-choice', row.path, row.branch, row.project]);
-      // The CLI normally writes to a pane. Relay only its workspace request, never arbitrary output.
-      if (!/^\x1b\]1337;SetUserVar=bernstein_(?:visible_)?project=[A-Za-z0-9+/]+=*\x07$/.test(focus)) {
-        throw new Error('Checkout opened but no valid workspace switch was returned');
-      }
-      process.stdout.write(focus);
-      return { content: [{ type: 'text', text: `Opened ${row.path} (${row.branch || 'detached'})` }], details: row };
-    },
-  });
-}
-
 export default function (pi: ExtensionAPI) {
   publishActivity(pi);
-  registerOpen(pi);
   let waiting = false;
   pi.registerTool({
     name: 'bernstein_assign', label: 'Assign to checkout Pi', exposure: 'model-only',
