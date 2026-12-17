@@ -200,12 +200,7 @@ package.path = wezterm.config_dir .. "/?.lua;" .. package.path
 if wezterm.gui then
   config.unix_domains = {
     { name = "unix" },
-    {
-      name = "bernstein-client", no_serve_automatically = true,
-      -- The proxy pumps input and output independently when a busy mux sends its initial pane updates.
-      proxy_command = { '/usr/bin/env', '-u', 'WEZTERM_UNIX_SOCKET', wezterm.executable_dir .. '/wezterm',
-        '--skip-config', 'cli', '--prefer-mux', '--no-auto-start', 'proxy' },
-    },
+    { name = "bernstein-client", no_serve_automatically = true },
   }
 end
 local function focus_workspace(_, _, name, value)

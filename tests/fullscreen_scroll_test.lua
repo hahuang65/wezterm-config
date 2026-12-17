@@ -13,7 +13,6 @@ package.preload.wezterm = function()
     }, { __call = function(_, action) return action end }),
     action_callback = function(callback) return callback end,
     config_dir = arg[1]:match('^(.*)/') or '.',
-    executable_dir = '/Applications/WezTerm.app/Contents/MacOS',
     config_builder = function() return {} end,
     default_hyperlink_rules = function() return {} end,
     font_with_fallback = noop,

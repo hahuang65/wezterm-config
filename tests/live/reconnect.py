@@ -18,7 +18,6 @@ import unittest
 from assignment_case import check_assignment, check_assignment_after_left_split, check_queued_follow_ups
 from assignment_interrupt import check_interrupted_assignment
 from build_binary import build_binary
-from busy_attach import check_busy_attach
 from checkout_view import checkout_roles, pane_summary, proportions_ready
 from coordinator_marker import MARKER_COMMAND, marker_input_visible
 from tab_picker import check_picker_activity, check_tab_picker
@@ -425,9 +424,6 @@ class ReconnectTest(unittest.TestCase):
             self.open_checkout(checkout, right['pane_id'])
             self.wait_workspace('example')
             self.assertEqual(shell_tab(), before)
-
-    def test_attach_to_populated_mux(self):
-        check_busy_attach(self)
 
     def test_launcher_lifecycle(self):
         extensions = Path(self.env['PI_CODING_AGENT_DIR']) / 'extensions'

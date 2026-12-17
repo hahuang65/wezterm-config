@@ -62,11 +62,8 @@ This requires `wezterm` and `pi` on `PATH` and the WezTerm configuration from th
 The command writes its focus request to standard output.
 Pi’s shell tool captures that output: it can invoke the launcher, but you should not expect the visible workspace to switch.
 `bernstein` starts or reuses WezTerm’s standard local Unix mux server, which owns the Pi and shell processes.
-The invoking GUI uses WezTerm’s built-in `cli proxy` to display the workspace so input and pane updates can flow at the same time.
+The invoking GUI attaches to the server and displays the workspace.
 Ordinary WezTerm startup does not connect to Bernstein.
-
-If an existing GUI still shows two blank panes after updating, run `wezterm start --always-new-process` from a working shell, then type `bernstein` in the new window.
-WezTerm keeps previously registered connections on config reload; a fresh GUI uses the new connection settings without restarting Pi or the mux server.
 
 To open a Git checkout from a WezTerm shell, run `bernstein open <directory>`.
 This command uses `wt list --all --json` in that directory and requires WT (`wt`) and Neovim (`nvim`) on `PATH`.
