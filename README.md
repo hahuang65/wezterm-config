@@ -5,9 +5,8 @@ I will do my best to comment the configuration file. Feel free to crib/steal thi
 
 ## Usage
 
-Run `./install.sh` from this repository to install Bernstein at `~/.local/bin/bernstein` and link the WezTerm configuration files.
-The installer uses `cargo` from your `PATH` and requires a working Rust toolchain.
-After updating the checkout, rerun `./install.sh` to refresh the executable and configuration links.
+Run `./install.sh` from this repository to link the configuration files.
+If you update an existing linked checkout, Cmd+P keeps working; rerun `./install.sh` to enable the new Ctrl+Alt shortcuts.
 
 ### Switch to an open workspace or tab
 
@@ -37,8 +36,14 @@ The RPC client uses Neovim 0.10+ in Lua script mode with user configuration disa
 
 ### Bernstein
 
-`./install.sh` installs Bernstein but does not start it.
-Include `~/.local/bin` on the `PATH` used by your shell and Pi, then run `command -v bernstein` to check that the shell can find it.
+Bernstein is an optional executable, separate from the WezTerm config installer.
+To install it from this repository with Cargo, run:
+
+```sh
+cargo install --locked --path bernstein --root "$HOME/.local"
+```
+
+Include `~/.local/bin` on the `PATH` used by your shell and Pi.
 If you previously sourced `bernstein.sh` from your shell startup file, remove that line and start a fresh shell.
 
 To try a worktree build without installing it, run these commands from the repository root in a shell using this WezTerm config:
@@ -148,7 +153,7 @@ The assignment tests use real interactive Pi sessions and a scripted model on lo
 The interrupt test uses two checkout workers to verify that stopping the coordinator’s wait does not let the second worker start early.
 The worker runs `git branch --show-current` in its checkout.
 The suite checks idle delivery, a follow-up during a human turn, and explicit selection between two open checkouts.
-Installer tests use temporary homes; they do not replace your Bernstein executable or change your WezTerm configuration.
+It does not install the executable or change the installed WezTerm configuration.
 
 For each new slice, turn the user-facing manual check into an automated regression test.
 Use the fast process tests for command behavior and the live test when the result depends on what WezTerm or Pi actually does.

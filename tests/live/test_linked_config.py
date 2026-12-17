@@ -6,8 +6,6 @@ import subprocess
 import tempfile
 import unittest
 
-from install_config import install_in_test_home
-
 
 ROOT = Path(__file__).resolve().parents[2]
 WEZTERM = shutil.which(os.environ.get('WEZTERM_BIN', 'wezterm'))
@@ -35,7 +33,7 @@ class LinkedConfigTest(unittest.TestCase):
             self.assertIn(picker, old.stdout, old.stderr)
             self.assertNotIn(navigation, old.stdout)
             self.assertIn('install.sh', old.stderr)
-            install_in_test_home(ROOT, env)
+            subprocess.run(['sh', 'install.sh'], cwd=ROOT, env=env, check=True)
             self.assertFalse((home / 'data/nvim').exists(), 'WezTerm installation must not install editor plugins')
             updated = keys()
             self.assertIn(picker, updated.stdout, updated.stderr)

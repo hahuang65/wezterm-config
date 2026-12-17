@@ -3,7 +3,6 @@ import shlex
 import shutil
 import subprocess
 
-from install_config import install_in_test_home
 from observations import ReadinessTimeout, require_frontmost, wait_for
 
 
@@ -42,7 +41,7 @@ def check_jump(test):
 
 
 def check_unclean_editor_exit(test, root):
-    install_in_test_home(root, test.env)
+    subprocess.run(['sh', 'install.sh'], cwd=root, env=test.env, check=True)
     start_navigation_gui(test)
     press(test, test.origin, 'b')
     test.wait_workspace('Bernstein')
@@ -93,7 +92,7 @@ def check_mode_passthrough(test, editor, nvim):
 
 
 def check_editor_navigation(test, root):
-    install_in_test_home(root, test.env)
+    subprocess.run(['sh', 'install.sh'], cwd=root, env=test.env, check=True)
     socket = test.root / 'editor.sock'
     test.env['NVIM_LISTEN_ADDRESS'] = str(socket)
     # A Dock-launched GUI need not inherit the interactive shell's PATH.
