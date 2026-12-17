@@ -365,7 +365,7 @@ config.keys = {
 if package.searchpath('pane_navigation', package.path) then
   require('pane_navigation')(config.keys)
 else
-  wezterm.log_warn('Run ./install.sh from the WezTerm config repository to enable pane navigation.')
+  wezterm.log_warn('Link pane_navigation.lua and nvim_rpc.lua into the WezTerm config directory to enable pane navigation.')
 end
 config.hyperlink_rules = hyperlink_rules
 config.initial_cols = 160
