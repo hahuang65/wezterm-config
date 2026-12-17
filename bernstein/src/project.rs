@@ -1,11 +1,9 @@
 mod discovery;
-mod open;
 mod search_budget;
-mod session;
 pub(super) use discovery::choices;
 
 use super::{mux, output};
-pub(super) use open::{open, open_choice, verify_choice, Mode};
+use base64::{engine::general_purpose::STANDARD, Engine};
 use percent_encoding::percent_decode_str;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -18,23 +16,12 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[derive(Deserialize)]
 struct Project {
     name: String,
-    root: Option<PathBuf>,
 }
 
 #[derive(Deserialize, serde::Serialize)]
 struct Checkout {
     path: PathBuf,
     branch: String,
-    #[serde(default, skip_serializing)]
-    managed: bool,
-    #[serde(skip_serializing)]
-    task: Option<String>,
-}
-
-impl Checkout {
-    fn managed_task(&self) -> Option<&str> {
-        self.task.as_deref().filter(|_| self.managed)
-    }
 }
 
 #[derive(Deserialize)]
@@ -147,7 +134,7 @@ impl ProjectPane {
     }
 }
 
-fn shell_and_editor(project: &Project, checkout: &Checkout, window: Option<u64>) -> Result<u64> {
+fn create(project: &Project, checkout: &Checkout, window: Option<u64>) -> Result<()> {
     let mut spawn = mux();
     spawn.arg("spawn");
     if let Some(id) = window {
@@ -155,6 +142,7 @@ fn shell_and_editor(project: &Project, checkout: &Checkout, window: Option<u64>)
     } else {
         spawn.args(["--new-window", "--workspace", &project.name]);
     }
+    let worker = super::pi::worker()?;
     let shell = pane_id(spawn.arg("--cwd").arg(&checkout.path))?;
     if window.is_some() {
         // An attached GUI first sizes the new tab as a single pane. Let it select
@@ -176,59 +164,23 @@ fn shell_and_editor(project: &Project, checkout: &Checkout, window: Option<u64>)
             .arg(&checkout.path)
             .args(["--", "nvim"]),
     )?;
-    Ok(shell)
-}
-
-fn create(
-    project: &Project,
-    checkout: &Checkout,
-    window: Option<u64>,
-    session: Option<&session::Saved>,
-    server: Option<&Path>,
-    revalidate: impl FnOnce() -> Result<()>,
-) -> Result<u64> {
-    if let Some(saved) = session {
-        saved.lookup_dir()?;
-    }
-    let worker = super::pi::worker()?;
-    let shell = shell_and_editor(project, checkout, window)?;
     // Give focus to Pi with the final split instead of racing the GUI's split focus.
-    let mut split = mux();
-    split
-        .args([
-            "split-pane",
-            "--pane-id",
-            &shell.to_string(),
-            "--left",
-            "--top-level",
-            "--percent",
-            "50",
-            "--cwd",
-        ])
-        .arg(&checkout.path)
-        .args(["--", "/usr/bin/env"])
-        .arg(super::executable_env()?)
-        .args(["pi", "-e"])
-        .arg(worker);
-    revalidate()?;
-    if session::saved(checkout, session.is_some())?.as_ref() != session {
-        return Err("Saved Pi conversation changed before startup. Search again.".into());
-    }
-    let pane = if let Some(saved) = session {
-        saved.resume_args(&mut split)?;
-        let server = server.ok_or("Cannot confirm saved Pi startup without the WezTerm socket")?;
-        let pane = pane_id(&mut split)?;
-        saved
-            .confirm_start(server, pane, &checkout.path)
-            .map_err(|reason| format!("{reason} in pane {pane}; no assignment sent"))?;
-        pane
-    } else {
-        pane_id(&mut split)?
-    };
-    title_tab(checkout, pane)
-}
-
-fn title_tab(checkout: &Checkout, pane: u64) -> Result<u64> {
+    let pi = pane_id(
+        mux()
+            .args([
+                "split-pane",
+                "--pane-id",
+                &shell.to_string(),
+                "--left",
+                "--top-level",
+                "--percent",
+                "50",
+                "--cwd",
+            ])
+            .arg(&checkout.path)
+            .args(["--", "pi", "-e"])
+            .arg(worker),
+    )?;
     let branch = checkout
         .branch
         .strip_prefix("hh/")
@@ -238,8 +190,8 @@ fn title_tab(checkout: &Checkout, pane: u64) -> Result<u64> {
     } else {
         branch
     };
-    output(mux().args(["set-tab-title", "--pane-id", &pane.to_string(), "--", label]))?;
-    Ok(pane)
+    output(mux().args(["set-tab-title", "--pane-id", &pi.to_string(), "--", label]))?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -424,5 +376,101 @@ pub(super) fn targets(project: &str) -> Result<()> {
     collect(inventory(mux())?, true);
     retain_project_checkouts(project, &mut roots)?;
     println!("{}", serde_json::to_string(&roots)?);
+    Ok(())
+}
+
+fn request_workspace(signal: &str, project: &Project) {
+    let workspace = STANDARD.encode(&project.name);
+    print!("\x1b]1337;SetUserVar={signal}={workspace}\x07");
+}
+
+pub(super) fn open(directory: &Path) -> Result<()> {
+    let (project, checkout) = resolve(directory)?;
+    open_resolved(project, checkout, || Ok(()))
+}
+
+fn resolve_choice(
+    root: &Path,
+    branch: &str,
+    expected_project: &str,
+) -> Result<(Project, Checkout)> {
+    let (project, checkout) =
+        resolve(root).map_err(|error| format!("Checkout choice is stale: {error}"))?;
+    if project.name != expected_project
+        || checkout.path != root
+        || checkout.branch != branch
+        || !has_checkout_metadata(root)?
+    {
+        return Err("Checkout choice is stale. Search again.".into());
+    }
+    Ok((project, checkout))
+}
+
+pub(super) fn open_choice(root: &Path, branch: &str, expected_project: &str) -> Result<()> {
+    let resolve = || resolve_choice(root, branch, expected_project);
+    let (project, checkout) = resolve()?;
+    open_resolved(project, checkout, || resolve().map(|_| ()))
+}
+
+fn open_resolved(
+    project: Project,
+    checkout: Checkout,
+    before_change: impl Fn() -> Result<()>,
+) -> Result<()> {
+    if project.name == super::WORKSPACE {
+        return Err(format!(
+            "{} is reserved for the coordinator. Set wt.project to a different project name.",
+            super::WORKSPACE
+        )
+        .into());
+    }
+    let socket = std::env::var_os("WEZTERM_UNIX_SOCKET").map(PathBuf::from);
+    let server = socket.as_deref().map(|s| s.with_file_name("sock"));
+    // Only server pane IDs address worker listeners. Do not start a mux to probe a GUI-local tab.
+    let live = server.as_deref().and_then(|s| probe_server(s).transpose());
+    if let (Some(server), Some(Ok(panes))) = (&server, &live) {
+        if let Some(worker) = panes.iter().find(|p| {
+            p.workspace == project.name
+                && p.is_at(&checkout.path)
+                && worker_listening(Some(server), p.pane_id)
+        }) {
+            before_change()?;
+            output(endpoint(server).args([
+                "activate-pane",
+                "--pane-id",
+                &worker.pane_id.to_string(),
+            ]))?;
+            request_workspace("bernstein_project", &project);
+            return Ok(());
+        }
+    }
+    // No live worker: preserve an existing shell-only checkout, including GUI-local tabs.
+    if let Some(socket) = invoking_gui(socket.as_deref(), matches!(live, Some(Ok(_))))? {
+        if let Some(id) = find_checkout(&inventory(endpoint(&socket))?, &project, &checkout) {
+            before_change()?;
+            output(endpoint(&socket).args(["activate-pane", "--pane-id", &id.to_string()]))?;
+            request_workspace("bernstein_visible_project", &project);
+            return Ok(());
+        }
+    }
+    let panes = match live {
+        Some(result) => result?,
+        None => {
+            before_change()?; // This inventory may start the mux.
+            inventory(mux())?
+        }
+    };
+    let window = panes
+        .iter()
+        .find(|p| p.workspace == project.name)
+        .map(|p| p.window_id);
+    let existing = find_checkout(&panes, &project, &checkout);
+    before_change()?;
+    if let Some(id) = existing {
+        output(mux().args(["activate-pane", "--pane-id", &id.to_string()]))?;
+    } else {
+        create(&project, &checkout, window)?;
+    }
+    request_workspace("bernstein_project", &project);
     Ok(())
 }

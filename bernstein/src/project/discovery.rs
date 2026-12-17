@@ -1,4 +1,4 @@
-use super::{checkout_metadata, wt_inventory, Checkout, Inventory, Project, Result};
+use super::{checkout_metadata, resolve, wt_inventory, Checkout, Inventory, Project, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
@@ -154,13 +154,8 @@ pub(super) fn unborn(dir: &Path, reason: UnbornReason) -> Result<Option<Inventor
         return Err("Set git config wt.project to a short, safe project name.".into());
     }
     Ok(Some(Inventory {
-        project: Project {
-            name,
-            root: Some(root.clone()),
-        },
+        project: Project { name },
         worktrees: vec![Checkout {
-            managed: false,
-            task: None,
             path: root,
             branch: String::from_utf8(head.stdout)?
                 .strip_suffix('\n')
@@ -181,10 +176,6 @@ fn safe_name(name: &str) -> bool {
 #[derive(serde::Serialize)]
 struct Choice {
     project: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    primary: Option<PathBuf>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    task: Option<String>,
     #[serde(flatten)]
     checkout: Checkout,
 }
@@ -287,7 +278,7 @@ fn registered_modules(
 struct SearchCheckouts {
     verified: BTreeSet<PathBuf>,
     expanded: BTreeSet<(PathBuf, Vec<u8>)>,
-    matches: BTreeMap<PathBuf, Choice>,
+    matches: BTreeMap<PathBuf, (String, String)>,
 }
 
 impl SearchCheckouts {
@@ -329,36 +320,20 @@ impl SearchCheckouts {
         if key.as_ref().is_some_and(|k| self.expanded.contains(k)) {
             return Ok(());
         }
-        self.collect_inventory(wt_inventory(&root)?, warnings)?;
-        if let Some(key) = key {
-            self.expanded.insert(key);
-        }
-        Ok(())
-    }
-
-    fn collect_inventory(
-        &mut self,
-        inventory: Inventory,
-        warnings: &mut Vec<String>,
-    ) -> Result<()> {
+        let inventory = wt_inventory(&root)?;
         for checkout in inventory.worktrees {
             super::search_budget::check()?;
             match self.physical_checkout(&checkout.path) {
                 Ok(Some(path)) => {
-                    let task = checkout.managed_task().map(str::to_owned);
-                    self.matches.insert(
-                        path.clone(),
-                        Choice {
-                            project: inventory.project.name.clone(),
-                            primary: inventory.project.root.clone().filter(|root| *root != path),
-                            task,
-                            checkout: Checkout { path, ..checkout },
-                        },
-                    );
+                    self.matches
+                        .insert(path, (inventory.project.name.clone(), checkout.branch));
                 }
                 Ok(None) => (),
                 Err(error) => warn(warnings, &checkout.path, error),
             }
+        }
+        if let Some(key) = key {
+            self.expanded.insert(key);
         }
         Ok(())
     }
@@ -432,27 +407,17 @@ fn search(
             }
         }
     }
-    checkouts.matches.into_values().collect()
+    checkouts
+        .matches
+        .into_iter()
+        .map(|(path, (project, branch))| Choice {
+            project,
+            checkout: Checkout { path, branch },
+        })
+        .collect()
 }
 
-fn path_choices(path: &Path, managed: bool, warnings: &mut Vec<String>) -> Result<Vec<Choice>> {
-    let root = path.canonicalize()?;
-    let mut inventory = wt_inventory(&root)?;
-    if !inventory.worktrees.iter().any(|w| w.path == root) || !verified_checkout(&root)? {
-        return Err(format!("Not a Git checkout root: {}", path.display()).into());
-    }
-    // Only a primary path plus a task selector may expand to sibling checkouts.
-    let expand = managed && inventory.project.root.as_ref() == Some(&root);
-    inventory
-        .worktrees
-        .retain(|w| (expand || w.path == root) && (!managed || w.managed_task().is_some()));
-    let mut checkouts = SearchCheckouts::default();
-    checkouts.verified.insert(root);
-    checkouts.collect_inventory(inventory, warnings)?;
-    Ok(checkouts.matches.into_values().collect())
-}
-
-pub(crate) fn choices(query: &str, managed: bool) -> Result<()> {
+pub(crate) fn choices(query: &str) -> Result<()> {
     if query.is_empty() {
         return Err("Specify a project name or checkout path.".into());
     }
@@ -462,7 +427,15 @@ pub(crate) fn choices(query: &str, managed: bool) -> Result<()> {
         let path = query
             .strip_prefix("~/")
             .map_or_else(|| PathBuf::from(query), |p| home.join(p));
-        path_choices(&path, managed, &mut found.warnings)?
+        let root = path.canonicalize()?;
+        let (project, checkout) = resolve(&root)?;
+        if root != checkout.path || !verified_checkout(&root)? {
+            return Err(format!("Not a Git checkout root: {}", path.display()).into());
+        }
+        vec![Choice {
+            project: project.name,
+            checkout,
+        }]
     } else {
         super::search_budget::start();
         let dotfiles = home.join(".dotfiles");
@@ -478,9 +451,6 @@ pub(crate) fn choices(query: &str, managed: bool) -> Result<()> {
             preferred
         }
     };
-    if managed {
-        found.checkouts.retain(|row| row.task.is_some());
-    }
     println!("{}", serde_json::to_string(&found)?);
     Ok(())
 }

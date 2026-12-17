@@ -25,9 +25,8 @@ class ProjectChoicesTest(unittest.TestCase):
     def git(self, *args):
         subprocess.run(['git', *map(str, args)], env=self.env, capture_output=True, check=True)
 
-    def discovery(self, query, *, managed=False):
-        args = [self.binary, 'checkouts', *(['--managed'] if managed else []), str(query)]
-        result = subprocess.run(args, env=self.env, capture_output=True,
+    def discovery(self, query):
+        result = subprocess.run([self.binary, 'checkouts', str(query)], env=self.env, capture_output=True,
                                 cwd=self.home, text=True, check=True, timeout=10)
         return json.loads(result.stdout)
 
@@ -108,22 +107,6 @@ class ProjectChoicesTest(unittest.TestCase):
         alias = self.home / 'alias'
         alias.symlink_to(atlas)
         self.assertEqual(self.choices(alias), {(atlas, 'main')})
-
-    def test_only_primary_path_with_task_selector_expands_to_managed_siblings(self):
-        root = self.home / 'Projects/Atlas'
-        self.git('init', '-q', '-b', 'main', root)
-        self.git('-C', root, '-c', 'user.name=Fixture', '-c', 'user.email=test@invalid',
-                 'commit', '-qm', 'seed', '--allow-empty')
-        self.git('-C', root, 'config', 'wt.initials', 'fx')
-        tasks = {}
-        for name in ('draft', 'other'):
-            made = subprocess.check_output(['wt', 'new', name, '--local', '--json'], cwd=root, env=self.env)
-            tasks[name] = json.loads(made)['worktree']['path']
-        self.assertEqual(self.choices(root), {(root, 'main')})
-        for path, expected in [(root, tasks), (tasks['draft'], {'draft': tasks['draft']})]:
-            found = self.discovery(path, managed=True)
-            self.assertEqual(found['warnings'], [])
-            self.assertEqual({row['task']: row['path'] for row in found['checkouts']}, expected)
 
     def test_large_root_does_not_starve_its_peer_or_trigger_downloads_fallback(self):
         preferred = self.home / '.dotfiles/team/Atlas'
